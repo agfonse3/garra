@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#ff6fae">
+  <title>Control · Garra Kawaii</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕹️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/control.css">
+</head>
+<body>
+  <div id="screenJoin" class="screen join">
+    <h1>Garra <span>Kawaii</span></h1>
+    <div class="mascot">🧸</div>
+    <label>Tu nombre
+      <input id="nameInput" maxlength="12" autocomplete="nickname" placeholder="Ej. Mochi">
+    </label>
+    <label id="codeLabel" hidden>Código de sala
+      <input id="codeInput" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD">
+    </label>
+    <button id="joinBtn" class="big">¡Jugar!</button>
+    <p id="joinMsg" class="msg"></p>
+    <p class="hint">Inclina el celular a la izquierda o derecha para mover tu garra y toca <b>ATRAPAR</b>.</p>
+  </div>
+
+  <div id="screenPad" class="screen pad" hidden>
+    <header class="top">
+      <span class="me"><span class="dot"></span><b id="myName">Yo</b></span>
+      <span class="score">⭐ <b id="myScore">0</b></span>
+    </header>
+
+    <div id="banner" class="banner">Práctica libre ✿</div>
+
+    <div class="tilt">
+      <div class="track">
+        <div class="center"></div>
+        <div id="knob" class="knob">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <line x1="20" y1="0" x2="20" y2="10" stroke="#7d73a6" stroke-width="3"/>
+            <path d="M13 22 L7 34 L12 37 M27 22 L33 34 L28 37" fill="none" stroke="#7d73a6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20" cy="18" r="9" fill="var(--me)" stroke="#0003" stroke-width="2"/>
+            <circle cx="17" cy="18" r="1.6" fill="#3b2f4a"/>
+            <circle cx="23" cy="18" r="1.6" fill="#3b2f4a"/>
+          </svg>
+        </div>
+      </div>
+      <p id="tiltHint" class="tilt-hint">Inclina el celular ↔</p>
+    </div>
+
+    <button id="dropBtn" class="drop">¡ATRAPAR!</button>
+
+    <div class="arrows">
+      <button id="leftBtn" class="arrow" aria-label="Izquierda">◀</button>
+      <button id="rightBtn" class="arrow" aria-label="Derecha">▶</button>
+    </div>
+
+    <div class="tools">
+      <button id="sensorBtn">📱 Sensor: sí</button>
+      <button id="calBtn">🎯 Centrar</button>
+      <button id="startBtn">▶ Empezar</button>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <div id="overlay" class="overlay" hidden><p id="overlayText"></p></div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="js/control.js"></script>
+</body>
+</html>

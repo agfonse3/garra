@@ -1,0 +1,411 @@
+(() => {
+  const PEER_PREFIX = 'garrakawaii-';
+  const MAX_DEG = 24;
+  const DEAD = 0.08;
+  const NAMES = ['Mochi', 'Osito', 'Fresita', 'Pompón', 'Nube', 'Patito', 'Gatito', 'Conejita'];
+  const $ = (id) => document.getElementById(id);
+
+  const load = (k) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  };
+  const save = (k, v) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {}
+  };
+  const sanitize = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+
+  let room = sanitize(new URLSearchParams(location.search).get('sala'));
+  let token = load('garra-token');
+  if (!token) {
+    token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    save('garra-token', token);
+  }
+  let myName = load('garra-name') || '';
+  let neutral = Number(load('garra-neutral')) || 0;
+  let sensorOn = load('garra-sensor') !== 'off';
+
+  let peer = null;
+  let conn = null;
+  let joined = false;
+  let connected = false;
+  let connecting = false;
+  let welcomed = false;
+  let gotSensor = false;
+  let raw = 0;
+  let btnDir = 0;
+  let lastSent = 99;
+  let lastSentAt = 0;
+  let gameState = 'lobby';
+  let retryTimer = null;
+  let connectTimer = null;
+  let toastTimer = null;
+  let joinedAt = 0;
+
+  $('nameInput').value = myName;
+  $('codeLabel').hidden = !!room;
+  updateSensorBtn();
+
+  function vib(p) {
+    try {
+      navigator.vibrate && navigator.vibrate(p);
+    } catch {}
+  }
+
+  function showJoinMsg(text) {
+    $('joinMsg').textContent = text;
+  }
+
+  function toast(text, kind = '') {
+    const el = $('toast');
+    el.textContent = text;
+    el.className = 'toast show ' + kind;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (el.className = 'toast ' + kind), 1400);
+  }
+
+  function overlay(text, big = false) {
+    $('overlayText').textContent = text;
+    $('overlay').classList.toggle('big', big);
+    $('overlay').hidden = false;
+  }
+
+  function hideOverlay() {
+    $('overlay').hidden = true;
+  }
+
+  function showPad() {
+    $('screenJoin').hidden = true;
+    $('screenPad').hidden = false;
+  }
+
+  function showJoin() {
+    $('screenPad').hidden = true;
+    $('screenJoin').hidden = false;
+    $('joinBtn').disabled = false;
+  }
+
+  function updateSensorBtn() {
+    $('sensorBtn').textContent = sensorOn ? '📱 Sensor: sí' : '📱 Sensor: no';
+  }
+
+  function screenAngle() {
+    const o = screen.orientation;
+    const a = o && typeof o.angle === 'number' ? o.angle : window.orientation || 0;
+    return ((a % 360) + 360) % 360;
+  }
+
+  function onOrientation(e) {
+    if (e.gamma == null && e.beta == null) return;
+    gotSensor = true;
+    const a = screenAngle();
+    if (a === 90) raw = e.beta;
+    else if (a === 270) raw = -e.beta;
+    else if (a === 180) raw = -e.gamma;
+    else raw = e.gamma;
+  }
+
+  async function enableSensor() {
+    const DOE = window.DeviceOrientationEvent;
+    if (DOE && typeof DOE.requestPermission === 'function') {
+      try {
+        await DOE.requestPermission();
+      } catch {}
+    }
+    window.addEventListener('deviceorientation', onOrientation);
+  }
+
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+    } catch {}
+  }
+
+  function currentTilt() {
+    if (btnDir) return btnDir;
+    if (!sensorOn || !gotSensor) return 0;
+    let t = (raw - neutral) / MAX_DEG;
+    const s = Math.sign(t);
+    t = Math.abs(t);
+    t = t < DEAD ? 0 : Math.min(1, (t - DEAD) / (1 - DEAD));
+    return s * t;
+  }
+
+  function failed(text) {
+    connecting = false;
+    connected = false;
+    clearTimeout(connectTimer);
+    if (!welcomed) {
+      joined = false;
+      showJoin();
+      showJoinMsg(text);
+      return;
+    }
+    overlay(text + '\nReintentando…');
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 3000);
+  }
+
+  function connect() {
+    clearTimeout(retryTimer);
+    if (connecting || connected) return;
+    connecting = true;
+    if (!welcomed) showJoinMsg(`Conectando a la sala ${room}…`);
+    if (!peer || peer.destroyed) {
+      peer = new Peer({ debug: 1 });
+      peer.on('open', openConn);
+      peer.on('error', onPeerError);
+      peer.on('disconnected', () => {
+        setTimeout(() => {
+          if (peer && !peer.destroyed && peer.disconnected) peer.reconnect();
+        }, 1000);
+      });
+    } else if (peer.open) {
+      openConn();
+    } else if (peer.disconnected) {
+      peer.reconnect();
+    }
+  }
+
+  function openConn() {
+    if (!joined || connected || (conn && conn.open)) return;
+    const c = peer.connect(PEER_PREFIX + room.toLowerCase(), { serialization: 'json', reliable: true });
+    conn = c;
+    clearTimeout(connectTimer);
+    connectTimer = setTimeout(() => {
+      if (conn === c && !c.open) {
+        try {
+          c.close();
+        } catch {}
+        failed('La sala no responde. ¿Sigue abierta la pantalla del juego?');
+      }
+    }, 12000);
+    c.on('open', () => {
+      clearTimeout(connectTimer);
+      c.send({ t: 'hello', name: myName, token });
+    });
+    c.on('data', onData);
+    c.on('close', () => onConnLost(c));
+    c.on('error', () => onConnLost(c));
+  }
+
+  function onPeerError(err) {
+    if (err.type === 'peer-unavailable') failed(`No encontré la sala ${room}. Revisa el código o que el juego siga abierto.`);
+    else if (err.type === 'browser-incompatible') failed('Tu navegador no soporta este control 😿');
+    else failed('Problema de red (' + err.type + ')');
+  }
+
+  function onConnLost(c) {
+    if (c !== conn) return;
+    conn = null;
+    const was = connected;
+    connected = false;
+    connecting = false;
+    if (!joined) return;
+    if (was) overlay('Reconectando… 📡');
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 1500);
+  }
+
+  function onData(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    switch (msg.t) {
+      case 'welcome':
+        connected = true;
+        connecting = false;
+        welcomed = true;
+        document.documentElement.style.setProperty('--me', msg.color);
+        $('myName').textContent = msg.name;
+        setScore(msg.score, false);
+        showPad();
+        hideOverlay();
+        break;
+      case 'score':
+        setScore(msg.score, false);
+        break;
+      case 'fx':
+        fx(msg);
+        break;
+      case 'claw':
+        $('dropBtn').classList.toggle('busy', !!msg.busy);
+        break;
+      case 'state':
+        applyState(msg);
+        break;
+      case 'full':
+        joined = false;
+        welcomed = false;
+        failed('La sala está llena (máximo 8 jugadores) 😿');
+        break;
+    }
+  }
+
+  function setScore(score, pulse) {
+    const el = $('myScore');
+    el.textContent = score;
+    if (pulse) {
+      el.classList.remove('pulse');
+      void el.offsetWidth;
+      el.classList.add('pulse');
+    }
+  }
+
+  function fx(msg) {
+    if (msg.kind === 'grab') {
+      toast('¡Lo agarraste! 🤞');
+      vib(40);
+    } else if (msg.kind === 'miss') {
+      toast('Casi… 😿');
+      vib([25, 40, 25]);
+    } else if (msg.kind === 'slip') {
+      toast('¡Se resbaló! 😱');
+      vib(180);
+    } else if (msg.kind === 'win') {
+      toast(`¡Premio! +${msg.points} 🎉`, 'win');
+      vib([60, 40, 60, 40, 180]);
+      setTimeout(() => setScore($('myScore').textContent, true), 50);
+    }
+  }
+
+  function fmt(s) {
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function applyState(msg) {
+    const prev = gameState;
+    gameState = msg.state;
+    $('startBtn').hidden = msg.state !== 'lobby';
+    if (msg.state === 'lobby') {
+      $('banner').textContent = 'Práctica libre ✿';
+      hideOverlay();
+    } else if (msg.state === 'countdown') {
+      $('banner').textContent = '¡Prepárate!';
+      if (msg.time > 0) overlay(String(msg.time), true);
+    } else if (msg.state === 'playing') {
+      if (prev !== 'playing') {
+        hideOverlay();
+        toast('¡A jugar! 💖');
+        vib(120);
+      }
+      $('banner').textContent = `⏱ ${fmt(msg.time)}`;
+    } else if (msg.state === 'results') {
+      $('banner').textContent = '¡Fin!';
+      const medal = ['🥇', '🥈', '🥉'][msg.place - 1] || '🏁';
+      overlay(`${medal}\nPuesto ${msg.place} de ${msg.total}\n⭐ ${msg.score}`);
+      if (msg.place === 1) vib([100, 60, 100, 60, 300]);
+    }
+  }
+
+  async function onJoin() {
+    myName = $('nameInput').value.trim().slice(0, 12) || NAMES[(Math.random() * NAMES.length) | 0];
+    $('nameInput').value = myName;
+    save('garra-name', myName);
+    if (!room) {
+      room = sanitize($('codeInput').value);
+      if (room.length !== 4) {
+        room = '';
+        showJoinMsg('Escribe el código de 4 letras que aparece en la pantalla');
+        return;
+      }
+    }
+    $('joinBtn').disabled = true;
+    await enableSensor();
+    keepAwake();
+    joined = true;
+    joinedAt = performance.now();
+    connect();
+  }
+
+  $('joinBtn').addEventListener('click', onJoin);
+  $('nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && onJoin());
+  $('codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && onJoin());
+
+  $('dropBtn').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!connected || !conn) return;
+    conn.send({ t: 'drop' });
+    vib(15);
+  });
+
+  for (const [id, dir] of [['leftBtn', -1], ['rightBtn', 1]]) {
+    const b = $(id);
+    const on = (e) => {
+      e.preventDefault();
+      try {
+        b.setPointerCapture(e.pointerId);
+      } catch {}
+      btnDir = dir;
+      b.classList.add('on');
+    };
+    const off = () => {
+      if (btnDir === dir) btnDir = 0;
+      b.classList.remove('on');
+    };
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointercancel', off);
+    b.addEventListener('lostpointercapture', off);
+  }
+
+  $('sensorBtn').addEventListener('click', () => {
+    sensorOn = !sensorOn;
+    save('garra-sensor', sensorOn ? 'on' : 'off');
+    updateSensorBtn();
+  });
+
+  $('calBtn').addEventListener('click', () => {
+    if (!gotSensor) {
+      toast('Sin sensor 😿');
+      return;
+    }
+    neutral = raw;
+    save('garra-neutral', String(neutral));
+    toast('Centrado ✓');
+  });
+
+  $('startBtn').addEventListener('click', () => {
+    if (connected && conn) conn.send({ t: 'start' });
+  });
+
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !joined) return;
+    keepAwake();
+    if (!connected) connect();
+  });
+
+  setInterval(() => {
+    if (!connected || !conn || !conn.open) return;
+    const v = Math.round(currentTilt() * 100) / 100;
+    const now = performance.now();
+    if (Math.abs(v - lastSent) >= 0.03 || now - lastSentAt > 400) {
+      try {
+        conn.send({ t: 'tilt', v });
+      } catch {}
+      lastSent = v;
+      lastSentAt = now;
+    }
+  }, 40);
+
+  function loop() {
+    const v = currentTilt();
+    $('knob').style.left = 50 + v * 42 + '%';
+    if (joined && !gotSensor && performance.now() - joinedAt > 2000) {
+      $('tiltHint').textContent = window.isSecureContext
+        ? 'No detecto el sensor: usa las flechas ◀ ▶'
+        : 'El sensor necesita https: usa las flechas ◀ ▶';
+    } else if (gotSensor) {
+      $('tiltHint').textContent = sensorOn ? 'Inclina el celular ↔' : 'Sensor apagado: usa las flechas ◀ ▶';
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  if (typeof Peer === 'undefined') showJoinMsg('No se pudo cargar el control. ¿Tienes internet?');
+})();

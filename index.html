@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garra Kawaii</title>
+  <meta name="description" content="Máquina de garra multijugador: usa tu celular como control escaneando un QR.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧸</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/host.css">
+</head>
+<body>
+  <main class="layout">
+    <section class="stage">
+      <canvas id="game"></canvas>
+      <div id="countdown" class="countdown hidden"></div>
+      <div id="results" class="results hidden">
+        <div class="results-card">
+          <h2 id="resultsTitle">¡Fin!</h2>
+          <ol id="resultsList" class="results-list"></ol>
+          <button id="resultsBtn" class="btn primary">Seguir jugando</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h1>Garra <span>Kawaii</span></h1>
+
+      <div class="card join">
+        <a id="joinLink" class="qr-link" target="_blank" rel="noopener" title="Abrir el control en otra pestaña">
+          <div id="qr" class="qr"></div>
+        </a>
+        <div class="join-text">
+          <p class="lead">📱 Escanea con tu celular para ser una garra</p>
+          <p class="code">Sala <b id="roomCode">····</b></p>
+          <p id="netStatus" class="status">Cargando…</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Jugadores <span id="playerCount" class="pill">0</span></h2>
+        <ol id="players" class="players"></ol>
+        <p id="noPlayers" class="empty">Nadie aún… ¡escanea el QR!</p>
+      </div>
+
+      <div class="card">
+        <h2>Premios</h2>
+        <div id="themes" class="themes"></div>
+      </div>
+
+      <div class="card controls">
+        <label class="duration">Duración
+          <select id="duration">
+            <option value="60">1 min</option>
+            <option value="90" selected>1:30</option>
+            <option value="120">2 min</option>
+            <option value="180">3 min</option>
+          </select>
+        </label>
+        <button id="startBtn" class="btn primary">▶ Empezar partida</button>
+        <div class="row">
+          <button id="kbBtn" class="btn">⌨️ Jugar con teclado</button>
+          <button id="muteBtn" class="btn icon" title="Sonido">🔊</button>
+          <button id="fsBtn" class="btn icon" title="Pantalla completa">⛶</button>
+        </div>
+        <p class="hint">Teclado: ← → mover · Espacio soltar · Enter empezar</p>
+      </div>
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script type="module" src="js/host.js"></script>
+</body>
+</html>
