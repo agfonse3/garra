@@ -453,11 +453,19 @@
   }
   requestAnimationFrame(loop);
 
+  function boot() {
+    if (typeof Peer === 'undefined') showJoinForm('No se pudo cargar el control. ¿Tienes internet?');
+    else if (room.length === 4) begin();
+    else showJoinForm('');
+  }
+
   if (typeof Peer === 'undefined') {
-    showJoinForm('No se pudo cargar el control. ¿Tienes internet?');
-  } else if (room.length === 4) {
-    begin();
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    s.onload = boot;
+    s.onerror = boot;
+    document.head.appendChild(s);
   } else {
-    showJoinForm('');
+    boot();
   }
 })();

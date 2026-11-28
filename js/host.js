@@ -1,7 +1,7 @@
-import { Game } from './game.js';
-import { THEMES, themeById, applyUi } from './themes.js';
-import { makePrize, drawPrize } from './prizes.js';
-import { Sfx } from './sfx.js';
+import { Game } from './game.js?v=6';
+import { THEMES, themeById, applyUi } from './themes.js?v=6';
+import { makePrize, drawPrize } from './prizes.js?v=6';
+import { Sfx } from './sfx.js?v=6';
 
 const PEER_PREFIX = 'garrakawaii-';
 const MAX_PLAYERS = 8;
@@ -481,6 +481,9 @@ function showJoin() {
   url.search = '';
   url.hash = '';
   url.searchParams.set('sala', roomCode);
+  for (const a of $$('.joinLink')) a.href = url.href;
+  for (const el of $$('.roomCode')) el.textContent = roomCode;
+  if (typeof QRCode === 'undefined') return;
   for (const el of $$('[data-qr]')) {
     el.innerHTML = '';
     new QRCode(el, {
@@ -492,8 +495,18 @@ function showJoin() {
       correctLevel: QRCode.CorrectLevel.M,
     });
   }
-  for (const a of $$('.joinLink')) a.href = url.href;
-  for (const el of $$('.roomCode')) el.textContent = roomCode;
+}
+
+let retryTimer = null;
+
+function retryPeer(code, delay) {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    try {
+      peer && peer.destroy();
+    } catch {}
+    openPeer(code);
+  }, delay);
 }
 
 function openPeer(code) {
@@ -501,11 +514,20 @@ function openPeer(code) {
   try {
     sessionStorage.setItem('garra-room', code);
   } catch {}
-  for (const el of $$('.roomCode')) el.textContent = code;
-  setStatus('Creando sala…');
-  peer = new Peer(PEER_PREFIX + code.toLowerCase(), { debug: 1 });
-  peer.on('open', () => {
-    showJoin();
+  showJoin();
+  setStatus('Conectando con el servidor de salas…', 'warn');
+  let opened = false;
+  const current = new Peer(PEER_PREFIX + code.toLowerCase(), { debug: 1 });
+  peer = current;
+  const timeout = setTimeout(() => {
+    if (!opened && peer === current) {
+      setStatus('El servidor de salas no responde. Reintentando…', 'err');
+      retryPeer(code, 0);
+    }
+  }, 12000);
+  current.on('open', () => {
+    opened = true;
+    clearTimeout(timeout);
     const host = location.hostname;
     if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
       setStatus('Sala lista ✓ · Estás en localhost: el celular no podrá abrir el QR. Publica el juego o usa la IP de tu PC.', 'warn');
@@ -515,30 +537,46 @@ function openPeer(code) {
       setStatus('Sala lista ✓', 'ok');
     }
   });
-  peer.on('connection', setupConn);
-  peer.on('disconnected', () => {
+  current.on('connection', setupConn);
+  current.on('disconnected', () => {
+    if (peer !== current || !opened) return;
     setStatus('Reconectando con el servidor…', 'warn');
     setTimeout(() => {
-      if (peer && !peer.destroyed && peer.disconnected) peer.reconnect();
+      if (peer === current && !current.destroyed && current.disconnected) current.reconnect();
     }, 1500);
   });
-  peer.on('error', (err) => {
+  current.on('error', (err) => {
+    if (peer !== current) return;
+    if (err.type === 'peer-unavailable') return;
+    clearTimeout(timeout);
     if (err.type === 'unavailable-id') {
-      peer.destroy();
-      openPeer(makeCode());
+      retryPeer(makeCode(), 0);
       return;
     }
-    if (err.type === 'peer-unavailable') return;
-    setStatus('Problema de red: ' + err.type + '. Reintentando…', 'err');
-    setTimeout(() => {
-      if (peer && !peer.destroyed && peer.disconnected) peer.reconnect();
-    }, 3000);
+    setStatus('Problema de red (' + err.type + '). Reintentando…', 'err');
+    if (!opened || current.destroyed) retryPeer(code, 3000);
+    else
+      setTimeout(() => {
+        if (peer === current && !current.destroyed && current.disconnected) current.reconnect();
+      }, 3000);
   });
 }
 
-function startNetwork() {
-  if (typeof Peer === 'undefined' || typeof QRCode === 'undefined') {
-    setStatus('No se pudieron cargar las librerías. ¿Hay internet?', 'err');
+function loadScript(src) {
+  return new Promise((resolve) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = resolve;
+    document.head.appendChild(s);
+  });
+}
+
+async function startNetwork() {
+  if (typeof Peer === 'undefined') await loadScript('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js');
+  if (typeof QRCode === 'undefined') await loadScript('https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js');
+  if (typeof Peer === 'undefined') {
+    setStatus('No se pudo cargar la conexión. Revisa el internet o desactiva bloqueadores y recarga.', 'err');
     return;
   }
   let code = '';

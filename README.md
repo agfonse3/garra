@@ -65,6 +65,15 @@ js/control.js  → sensor, botones y conexión del celular
 1. En vercel.com → **Add New → Project** → importa el repositorio.
 2. Framework Preset: **Other**, sin comando de build. Deploy.
 
+### Al publicar cambios
+
+Los archivos se cargan con un número de versión (`?v=6`) para que el navegador no mezcle archivos nuevos con copias viejas guardadas en caché. Cada vez que publiques cambios, sube ese número en **todos** estos lugares (busca `?v=` en el proyecto):
+
+- `index.html` y `control.html` (hoja de estilos y script)
+- los `import` al inicio de `js/host.js` y `js/game.js`
+
+Si después de publicar algo se ve raro, recarga con **Ctrl + F5**.
+
 ## Probar en tu PC
 
 ```powershell
