@@ -1,5 +1,5 @@
-import { makePrize, drawPrize, heartPath, starPath, shade } from './prizes.js?v=6';
-import { themeById } from './themes.js?v=6';
+import { makePrize, drawPrize, heartPath, starPath, shade } from './prizes.js?v=7';
+import { themeById } from './themes.js?v=7';
 
 export const W = 1000;
 export const H = 700;

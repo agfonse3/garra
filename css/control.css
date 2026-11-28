@@ -267,7 +267,7 @@ input {
   transition: transform .06s, filter .2s;
 }
 
-.drop:active { transform: translateY(6px) scale(.98); box-shadow: 0 4px 0 #0003, inset 0 -4px 0 #0002; }
+.drop:active, .drop.pressed { transform: translateY(6px) scale(.98); box-shadow: 0 4px 0 #0003, inset 0 -4px 0 #0002; }
 .drop.busy { filter: grayscale(.6) brightness(.9); }
 
 .arrows {
@@ -290,7 +290,7 @@ input {
 
 .tools {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 

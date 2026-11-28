@@ -29,6 +29,13 @@
   let myName = load('garra-name') || '';
   let neutral = Number(load('garra-neutral')) || 0;
   let sensorOn = load('garra-sensor') !== 'off';
+  let gestureOn = load('garra-gesture') !== 'off';
+  const DIP_DEG = 22;
+  let pitchBase = null;
+  let lastPitchAt = 0;
+  let dipped = false;
+  let dippedAt = 0;
+  let busy = false;
   const needsPermission = !!(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function');
 
   let peer = null;
@@ -50,6 +57,7 @@
   let joinedAt = 0;
 
   updateSensorBtn();
+  updateGestureBtn();
 
   function vib(p) {
     const ua = navigator.userActivation;
@@ -121,6 +129,51 @@
     else if (a === 270) raw = -e.beta;
     else if (a === 180) raw = -e.gamma;
     else raw = e.gamma;
+    if (e.beta == null || e.gamma == null) return;
+    handlePitch(a === 90 || a === 270 ? Math.abs(e.gamma) : a === 180 ? -e.beta : e.beta);
+  }
+
+  function handlePitch(p) {
+    const now = performance.now();
+    if (pitchBase === null || now - lastPitchAt > 1000) {
+      pitchBase = p;
+      dipped = false;
+      lastPitchAt = now;
+      return;
+    }
+    const forward = pitchBase - p;
+    if (dipped) {
+      if (forward < 10 || now - dippedAt > 2500) {
+        dipped = false;
+        pitchBase = p;
+      }
+    } else if (forward > DIP_DEG) {
+      dipped = true;
+      dippedAt = now;
+      gestureDrop();
+    } else {
+      pitchBase += (p - pitchBase) * Math.min(1, (now - lastPitchAt) / 1500);
+    }
+    lastPitchAt = now;
+  }
+
+  function sendDrop() {
+    if (!connected || !conn) return false;
+    conn.send({ t: 'drop' });
+    return true;
+  }
+
+  function gestureDrop() {
+    if (!gestureOn || !sensorOn || busy || gameState !== 'playing') return;
+    if (!sendDrop()) return;
+    vib(35);
+    const b = $('dropBtn');
+    b.classList.add('pressed');
+    setTimeout(() => b.classList.remove('pressed'), 250);
+  }
+
+  function updateGestureBtn() {
+    $('gestureBtn').textContent = gestureOn ? '⬇️ Gesto: sí' : '⬇️ Gesto: no';
   }
 
   function listenSensor() {
@@ -272,7 +325,8 @@
         fx(msg);
         break;
       case 'claw':
-        $('dropBtn').classList.toggle('busy', !!msg.busy);
+        busy = !!msg.busy;
+        $('dropBtn').classList.toggle('busy', busy);
         break;
       case 'state':
         applyState(msg);
@@ -373,9 +427,7 @@
 
   $('dropBtn').addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (!connected || !conn) return;
-    conn.send({ t: 'drop' });
-    vib(15);
+    if (sendDrop()) vib(15);
   });
 
   for (const [id, dir] of [['leftBtn', -1], ['rightBtn', 1]]) {
@@ -402,6 +454,13 @@
     sensorOn = !sensorOn;
     save('garra-sensor', sensorOn ? 'on' : 'off');
     updateSensorBtn();
+  });
+
+  $('gestureBtn').addEventListener('click', () => {
+    gestureOn = !gestureOn;
+    save('garra-gesture', gestureOn ? 'on' : 'off');
+    updateGestureBtn();
+    toast(gestureOn ? 'Inclina al frente para bajar' : 'Gesto apagado');
   });
 
   $('calBtn').addEventListener('click', () => {
@@ -441,7 +500,11 @@
     const v = currentTilt();
     $('knob').style.left = 50 + v * 42 + '%';
     if (gotSensor) {
-      $('tiltHint').textContent = sensorOn ? 'Inclina el celular ↔' : 'Sensor apagado: usa las flechas ◀ ▶';
+      $('tiltHint').textContent = !sensorOn
+        ? 'Sensor apagado: usa las flechas ◀ ▶'
+        : gestureOn
+          ? 'Inclina ↔ para mover · al frente ⬇ para bajar'
+          : 'Inclina el celular ↔';
     } else if (needsPermission && !$('permBtn').hidden) {
       $('tiltHint').textContent = 'Activa el movimiento o usa las flechas ◀ ▶';
     } else if (joined && performance.now() - joinedAt > 2000) {

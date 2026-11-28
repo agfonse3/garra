@@ -13,6 +13,7 @@ Máquina de garra multijugador para el navegador. La pantalla grande (PC, TV o p
 
 - Premios normales: 1 punto · con moño 🎀 o insignia ★: 3 puntos · dorados ✨: 5 puntos (más difíciles).
 - Hasta 8 jugadores a la vez.
+- **Bajar la garra con un gesto:** inclina el celular rápido hacia el frente (la parte de arriba alejándose de ti) y la garra baja, igual que con **¡ATRAPAR!**. Para repetirlo hay que volver a la posición normal. Se apaga con **⬇️ Gesto**.
 - En el celular: **🎯 Centrar** toma la posición actual como “derecho”, y las flechas ◀ ▶ sirven si el sensor no funciona.
 
 ## Temáticas
@@ -67,7 +68,7 @@ js/control.js  → sensor, botones y conexión del celular
 
 ### Al publicar cambios
 
-Los archivos se cargan con un número de versión (`?v=6`) para que el navegador no mezcle archivos nuevos con copias viejas guardadas en caché. Cada vez que publiques cambios, sube ese número en **todos** estos lugares (busca `?v=` en el proyecto):
+Los archivos se cargan con un número de versión (`?v=7`) para que el navegador no mezcle archivos nuevos con copias viejas guardadas en caché. Cada vez que publiques cambios, sube ese número en **todos** estos lugares (busca `?v=` en el proyecto):
 
 - `index.html` y `control.html` (hoja de estilos y script)
 - los `import` al inicio de `js/host.js` y `js/game.js`

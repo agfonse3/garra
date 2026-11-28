@@ -1,7 +1,7 @@
-import { Game } from './game.js?v=6';
-import { THEMES, themeById, applyUi } from './themes.js?v=6';
-import { makePrize, drawPrize } from './prizes.js?v=6';
-import { Sfx } from './sfx.js?v=6';
+import { Game } from './game.js?v=7';
+import { THEMES, themeById, applyUi } from './themes.js?v=7';
+import { makePrize, drawPrize } from './prizes.js?v=7';
+import { Sfx } from './sfx.js?v=7';
 
 const PEER_PREFIX = 'garrakawaii-';
 const MAX_PLAYERS = 8;
