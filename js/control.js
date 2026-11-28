@@ -2,7 +2,7 @@
   const PEER_PREFIX = 'garrakawaii-';
   const MAX_DEG = 24;
   const DEAD = 0.08;
-  const NAMES = ['Mochi', 'Osito', 'Fresita', 'Pompón', 'Nube', 'Patito', 'Gatito', 'Conejita'];
+  const NAMES = ['Mochi', 'Osito', 'Fresita', 'Pompón', 'Nube', 'Patito', 'Gatito', 'Conejita', 'Robotín', 'Kitsune'];
   const $ = (id) => document.getElementById(id);
 
   const load = (k) => {
@@ -18,6 +18,7 @@
     } catch {}
   };
   const sanitize = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  const randomName = () => NAMES[(Math.random() * NAMES.length) | 0] + ((Math.random() * 90 + 10) | 0);
 
   let room = sanitize(new URLSearchParams(location.search).get('sala'));
   let token = load('garra-token');
@@ -28,6 +29,7 @@
   let myName = load('garra-name') || '';
   let neutral = Number(load('garra-neutral')) || 0;
   let sensorOn = load('garra-sensor') !== 'off';
+  const needsPermission = !!(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function');
 
   let peer = null;
   let conn = null;
@@ -36,28 +38,40 @@
   let connecting = false;
   let welcomed = false;
   let gotSensor = false;
+  let sensorListening = false;
   let raw = 0;
   let btnDir = 0;
   let lastSent = 99;
   let lastSentAt = 0;
-  let gameState = 'lobby';
+  let gameState = 'menu';
   let retryTimer = null;
   let connectTimer = null;
   let toastTimer = null;
   let joinedAt = 0;
 
-  $('nameInput').value = myName;
-  $('codeLabel').hidden = !!room;
   updateSensorBtn();
 
   function vib(p) {
+    const ua = navigator.userActivation;
+    if (ua && !ua.hasBeenActive) return;
     try {
       navigator.vibrate && navigator.vibrate(p);
     } catch {}
   }
 
-  function showJoinMsg(text) {
-    $('joinMsg').textContent = text;
+  function showScreen(name) {
+    $('screenLoading').hidden = name !== 'loading';
+    $('screenJoin').hidden = name !== 'join';
+    $('screenPad').hidden = name !== 'pad';
+  }
+
+  function showJoinForm(text) {
+    $('nameInput').value = myName;
+    $('codeInput').value = room;
+    $('codeLabel').hidden = false;
+    $('joinBtn').disabled = false;
+    $('joinMsg').textContent = text || '';
+    showScreen('join');
   }
 
   function toast(text, kind = '') {
@@ -78,17 +92,6 @@
     $('overlay').hidden = true;
   }
 
-  function showPad() {
-    $('screenJoin').hidden = true;
-    $('screenPad').hidden = false;
-  }
-
-  function showJoin() {
-    $('screenPad').hidden = true;
-    $('screenJoin').hidden = false;
-    $('joinBtn').disabled = false;
-  }
-
   function updateSensorBtn() {
     $('sensorBtn').textContent = sensorOn ? '📱 Sensor: sí' : '📱 Sensor: no';
   }
@@ -102,6 +105,7 @@
   function onOrientation(e) {
     if (e.gamma == null && e.beta == null) return;
     gotSensor = true;
+    $('permBtn').hidden = true;
     const a = screenAngle();
     if (a === 90) raw = e.beta;
     else if (a === 270) raw = -e.beta;
@@ -109,19 +113,29 @@
     else raw = e.gamma;
   }
 
-  async function enableSensor() {
-    const DOE = window.DeviceOrientationEvent;
-    if (DOE && typeof DOE.requestPermission === 'function') {
-      try {
-        await DOE.requestPermission();
-      } catch {}
-    }
+  function listenSensor() {
+    if (sensorListening) return;
+    sensorListening = true;
     window.addEventListener('deviceorientation', onOrientation);
+  }
+
+  async function askPermission() {
+    try {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r === 'granted') {
+        $('permBtn').hidden = true;
+        listenSensor();
+      } else {
+        toast('Sin permiso: usa las flechas');
+      }
+    } catch {
+      toast('Sin permiso: usa las flechas');
+    }
   }
 
   async function keepAwake() {
     try {
-      if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+      if ('wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen');
     } catch {}
   }
 
@@ -135,14 +149,26 @@
     return s * t;
   }
 
+  function begin() {
+    if (!myName) {
+      myName = randomName();
+      save('garra-name', myName);
+    }
+    if (needsPermission) $('permBtn').hidden = false;
+    else listenSensor();
+    keepAwake();
+    joined = true;
+    joinedAt = performance.now();
+    connect();
+  }
+
   function failed(text) {
     connecting = false;
     connected = false;
     clearTimeout(connectTimer);
     if (!welcomed) {
       joined = false;
-      showJoin();
-      showJoinMsg(text);
+      showJoinForm(text);
       return;
     }
     overlay(text + '\nReintentando…');
@@ -154,7 +180,10 @@
     clearTimeout(retryTimer);
     if (connecting || connected) return;
     connecting = true;
-    if (!welcomed) showJoinMsg(`Conectando a la sala ${room}…`);
+    if (!welcomed) {
+      $('loadingMsg').textContent = `Entrando a la sala ${room}…`;
+      showScreen('loading');
+    }
     if (!peer || peer.destroyed) {
       peer = new Peer({ debug: 1 });
       peer.on('open', openConn);
@@ -218,11 +247,12 @@
         connected = true;
         connecting = false;
         welcomed = true;
+        myName = msg.name;
         document.documentElement.style.setProperty('--me', msg.color);
         $('myName').textContent = msg.name;
         setScore(msg.score, false);
-        showPad();
-        hideOverlay();
+        showScreen('pad');
+        if (gameState !== 'menu' && gameState !== 'countdown' && gameState !== 'results') hideOverlay();
         break;
       case 'score':
         setScore(msg.score, false);
@@ -278,12 +308,11 @@
   function applyState(msg) {
     const prev = gameState;
     gameState = msg.state;
-    $('startBtn').hidden = msg.state !== 'lobby';
-    if (msg.state === 'lobby') {
-      $('banner').textContent = 'Práctica libre ✿';
-      hideOverlay();
+    if (msg.state === 'menu') {
+      $('banner').textContent = 'Esperando partida ✿';
+      overlay('⏳\nEsperando que empiece\nla partida…\n\nPuedes ir probando\nel movimiento 👇');
     } else if (msg.state === 'countdown') {
-      $('banner').textContent = '¡Prepárate!';
+      $('banner').textContent = msg.theme ? `Temática: ${msg.theme}` : '¡Prepárate!';
       if (msg.time > 0) overlay(String(msg.time), true);
     } else if (msg.state === 'playing') {
       if (prev !== 'playing') {
@@ -300,29 +329,36 @@
     }
   }
 
-  async function onJoin() {
-    myName = $('nameInput').value.trim().slice(0, 12) || NAMES[(Math.random() * NAMES.length) | 0];
-    $('nameInput').value = myName;
+  function onJoin() {
+    myName = $('nameInput').value.trim().slice(0, 12) || randomName();
     save('garra-name', myName);
-    if (!room) {
-      room = sanitize($('codeInput').value);
-      if (room.length !== 4) {
-        room = '';
-        showJoinMsg('Escribe el código de 4 letras que aparece en la pantalla');
-        return;
-      }
+    room = sanitize($('codeInput').value);
+    if (room.length !== 4) {
+      $('joinMsg').textContent = 'Escribe el código de 4 letras que aparece en la pantalla';
+      return;
     }
     $('joinBtn').disabled = true;
-    await enableSensor();
-    keepAwake();
-    joined = true;
-    joinedAt = performance.now();
-    connect();
+    if (needsPermission) askPermission();
+    begin();
   }
 
   $('joinBtn').addEventListener('click', onJoin);
   $('nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && onJoin());
   $('codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && onJoin());
+  $('permBtn').addEventListener('click', askPermission);
+
+  $('nameBtn').addEventListener('click', () => {
+    const name = (prompt('¿Cómo te llamas?', myName) || '').trim().slice(0, 12);
+    if (!name || name === myName) return;
+    myName = name;
+    save('garra-name', myName);
+    $('myName').textContent = myName;
+    if (connected && conn) conn.send({ t: 'rename', name: myName });
+  });
+
+  $('overlay').addEventListener('pointerdown', () => {
+    if (gameState === 'menu') hideOverlay();
+  });
 
   $('dropBtn').addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -367,10 +403,7 @@
     toast('Centrado ✓');
   });
 
-  $('startBtn').addEventListener('click', () => {
-    if (connected && conn) conn.send({ t: 'start' });
-  });
-
+  document.addEventListener('pointerdown', keepAwake);
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 
@@ -396,16 +429,24 @@
   function loop() {
     const v = currentTilt();
     $('knob').style.left = 50 + v * 42 + '%';
-    if (joined && !gotSensor && performance.now() - joinedAt > 2000) {
+    if (gotSensor) {
+      $('tiltHint').textContent = sensorOn ? 'Inclina el celular ↔' : 'Sensor apagado: usa las flechas ◀ ▶';
+    } else if (needsPermission && !$('permBtn').hidden) {
+      $('tiltHint').textContent = 'Activa el movimiento o usa las flechas ◀ ▶';
+    } else if (joined && performance.now() - joinedAt > 2000) {
       $('tiltHint').textContent = window.isSecureContext
         ? 'No detecto el sensor: usa las flechas ◀ ▶'
         : 'El sensor necesita https: usa las flechas ◀ ▶';
-    } else if (gotSensor) {
-      $('tiltHint').textContent = sensorOn ? 'Inclina el celular ↔' : 'Sensor apagado: usa las flechas ◀ ▶';
     }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
 
-  if (typeof Peer === 'undefined') showJoinMsg('No se pudo cargar el control. ¿Tienes internet?');
+  if (typeof Peer === 'undefined') {
+    showJoinForm('No se pudo cargar el control. ¿Tienes internet?');
+  } else if (room.length === 4) {
+    begin();
+  } else {
+    showJoinForm('');
+  }
 })();

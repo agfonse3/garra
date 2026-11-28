@@ -1,4 +1,5 @@
 import { makePrize, drawPrize, heartPath, starPath, shade } from './prizes.js';
+import { themeById } from './themes.js';
 
 export const W = 1000;
 export const H = 700;
@@ -50,7 +51,8 @@ export class Game {
     this.particles = [];
     this.texts = [];
     this.listeners = {};
-    this.theme = 'mix';
+    this.theme = themeById('kawaii');
+    this.images = [];
     this.locked = false;
     this.hud = '';
     this.time = 0;
@@ -87,16 +89,34 @@ export class Game {
     this.scale = (cw * dpr) / W;
   }
 
-  setTheme(theme) {
+  setTheme(theme, images = []) {
     this.theme = theme;
+    this.images = images;
     this.fill();
   }
 
+  resetClaws() {
+    let n = 0;
+    const span = W - 2 * CHUTE_W - 160;
+    for (const c of this.claws.values()) {
+      c.held = null;
+      c.target = null;
+      c.wantDrop = false;
+      c.L = MIN_L;
+      c.vx = 0;
+      c.open = 0.25;
+      c.x = CHUTE_W + 80 + ((n++ * 173) % span);
+      if (c.state !== 'idle') this.setState(c, 'idle');
+    }
+  }
+
   fill() {
-    for (const c of this.claws.values()) c.held = null;
+    this.resetClaws();
+    this.particles = [];
+    this.texts = [];
     this.prizes = [];
     for (let i = 0; i < TARGET_PRIZES; i++) {
-      const p = makePrize(this.theme, this.nextId++);
+      const p = makePrize(this.theme, this.nextId++, this.images);
       p.x = rand(CHUTE_W + 45, W - CHUTE_W - 45);
       p.y = FLOOR_Y - 40 - Math.random() * 380;
       this.prizes.push(p);
@@ -108,7 +128,7 @@ export class Game {
   }
 
   spawnOne() {
-    const p = makePrize(this.theme, this.nextId++);
+    const p = makePrize(this.theme, this.nextId++, this.images);
     p.x = rand(CHUTE_W + 60, W - CHUTE_W - 60);
     p.y = TOP_Y + p.r + 4;
     p.vy = 60;
@@ -565,57 +585,59 @@ export class Game {
   }
 
   drawMachine(ctx, t) {
+    const pal = this.theme.pal;
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#ff9cc9';
+    ctx.fillStyle = pal.frame;
     rr(ctx, 0, 0, W, H, 28);
     ctx.fill();
 
     const g = ctx.createLinearGradient(0, TOP_Y, 0, BOTTOM);
-    g.addColorStop(0, '#fff6fb');
-    g.addColorStop(1, '#ebe4ff');
+    g.addColorStop(0, pal.bg[0]);
+    g.addColorStop(1, pal.bg[1]);
     ctx.fillStyle = g;
     ctx.fillRect(SIDE, TOP_Y, W - 2 * SIDE, BOTTOM - TOP_Y);
 
     ctx.save();
-    ctx.globalAlpha = 0.09;
-    ctx.fillStyle = '#ff4f8b';
+    ctx.globalAlpha = pal.pattern === 'plus' ? 0.18 : 0.1;
+    ctx.fillStyle = pal.accent;
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 3;
     for (let y = TOP_Y + 70, row = 0; y < FLOOR_Y - 20; y += 72, row++) {
       for (let x = SIDE + 40 + (row % 2) * 40; x < W - SIDE; x += 80) {
         ctx.save();
         ctx.translate(x, y);
-        heartPath(ctx, 9);
-        ctx.fill();
+        this.drawPattern(ctx, pal.pattern);
         ctx.restore();
       }
     }
     ctx.restore();
 
     for (const [x0, x1] of [[SIDE, CHUTE_W], [W - CHUTE_W, W - SIDE]]) {
-      ctx.fillStyle = 'rgba(167,123,255,.12)';
+      ctx.fillStyle = 'rgba(120,100,200,.12)';
       ctx.fillRect(x0, CHUTE_TOP, x1 - x0, FLOOR_Y - CHUTE_TOP);
       const hg = ctx.createLinearGradient(0, FLOOR_Y, 0, BOTTOM);
-      hg.addColorStop(0, '#6b4a8f');
-      hg.addColorStop(1, '#3a2457');
+      hg.addColorStop(0, shade(pal.dark, -0.2));
+      hg.addColorStop(1, shade(pal.dark, -0.55));
       ctx.fillStyle = hg;
       ctx.fillRect(x0, FLOOR_Y, x1 - x0, BOTTOM - FLOOR_Y);
     }
 
-    ctx.fillStyle = '#ffd1e6';
+    ctx.fillStyle = pal.floor;
     ctx.fillRect(CHUTE_W, FLOOR_Y, W - 2 * CHUTE_W, BOTTOM - FLOOR_Y);
-    ctx.fillStyle = '#ffbfdc';
+    ctx.fillStyle = pal.floor2;
     for (let x = CHUTE_W; x < W - CHUTE_W; x += 40) {
       ctx.fillRect(x, FLOOR_Y + ((x / 40) % 2 ? 0 : 14), 20, 14);
     }
-    ctx.fillStyle = '#e0609c';
+    ctx.fillStyle = pal.dark;
     ctx.fillRect(CHUTE_W, FLOOR_Y, W - 2 * CHUTE_W, 4);
 
-    ctx.fillStyle = '#ff6fae';
+    ctx.fillStyle = pal.marquee;
     rr(ctx, 6, 6, W - 12, TOP_Y - 6, 22);
     ctx.fill();
     for (let i = 0, x = 44; x < W - 30; x += 32, i++) {
-      if (x > W / 2 - 190 && x < W / 2 + 190) continue;
+      if (x > W / 2 - 230 && x < W / 2 + 230) continue;
       const on = (Math.floor(t * 4) + i) % 3 === 0;
-      ctx.fillStyle = on ? '#fff7b0' : '#ffd0e6';
+      ctx.fillStyle = on ? '#fff7b0' : shade(pal.marquee, 0.55);
       ctx.beginPath();
       ctx.arc(x, 29, on ? 7 : 6, 0, TAU);
       ctx.fill();
@@ -624,15 +646,43 @@ export class Game {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 6;
-    ctx.strokeStyle = '#d94489';
-    const title = this.hud || '✿ GARRA KAWAII ✿';
+    ctx.strokeStyle = pal.dark;
+    const title = this.hud || this.theme.title;
     ctx.strokeText(title, W / 2, 30);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(title, W / 2, 30);
 
-    ctx.fillStyle = '#c9b8e8';
+    ctx.fillStyle = pal.rail;
     rr(ctx, SIDE, RAIL_Y - 22, W - 2 * SIDE, 9, 4);
     ctx.fill();
+  }
+
+  drawPattern(ctx, kind) {
+    if (kind === 'heart') {
+      heartPath(ctx, 9);
+      ctx.fill();
+    } else if (kind === 'star') {
+      starPath(ctx, 10, 4.5);
+      ctx.fill();
+    } else if (kind === 'flower') {
+      for (let i = 0; i < 5; i++) {
+        ctx.rotate(TAU / 5);
+        ctx.beginPath();
+        ctx.ellipse(0, -6, 4, 6, 0, 0, TAU);
+        ctx.fill();
+      }
+    } else if (kind === 'plus') {
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.lineTo(7, 0);
+      ctx.moveTo(0, -7);
+      ctx.lineTo(0, 7);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, TAU);
+      ctx.fill();
+    }
   }
 
   drawChuteFront(ctx, t) {
@@ -646,10 +696,10 @@ export class Game {
       ctx.lineWidth = 5;
       ctx.strokeStyle = '#ffffff';
       ctx.strokeText('PREMIO', cx, CHUTE_TOP + 34);
-      ctx.fillStyle = '#d94489';
+      ctx.fillStyle = this.theme.pal.chute;
       ctx.fillText('PREMIO', cx, CHUTE_TOP + 34);
       const bob = Math.sin(t * 4) * 5;
-      ctx.fillStyle = '#ff4f8b';
+      ctx.fillStyle = this.theme.pal.accent;
       ctx.beginPath();
       ctx.moveTo(cx - 14, CHUTE_TOP - 34 + bob);
       ctx.lineTo(cx + 14, CHUTE_TOP - 34 + bob);
@@ -657,7 +707,7 @@ export class Game {
       ctx.closePath();
       ctx.fill();
     }
-    ctx.fillStyle = '#e0609c';
+    ctx.fillStyle = this.theme.pal.dark;
     rr(ctx, CHUTE_W - 5, CHUTE_TOP, 10, FLOOR_Y - CHUTE_TOP + 4, 5);
     ctx.fill();
     rr(ctx, W - CHUTE_W - 5, CHUTE_TOP, 10, FLOOR_Y - CHUTE_TOP + 4, 5);
@@ -805,7 +855,7 @@ export class Game {
     }
     ctx.restore();
     ctx.lineWidth = 6;
-    ctx.strokeStyle = '#e0609c';
+    ctx.strokeStyle = this.theme.pal.dark;
     rr(ctx, 3, 3, W - 6, H - 6, 26);
     ctx.stroke();
   }

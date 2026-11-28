@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#ff6fae">
-  <title>Control · Garra Kawaii</title>
+  <title>Control · Garra de Premios</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕹️</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,8 +12,14 @@
   <link rel="stylesheet" href="css/control.css">
 </head>
 <body>
-  <div id="screenJoin" class="screen join">
-    <h1>Garra <span>Kawaii</span></h1>
+  <div id="screenLoading" class="screen loading">
+    <h1>Garra <span>de Premios</span></h1>
+    <div class="mascot">🧸</div>
+    <p id="loadingMsg" class="msg">Entrando a la sala…</p>
+  </div>
+
+  <div id="screenJoin" class="screen join" hidden>
+    <h1>Garra <span>de Premios</span></h1>
     <div class="mascot">🧸</div>
     <label>Tu nombre
       <input id="nameInput" maxlength="12" autocomplete="nickname" placeholder="Ej. Mochi">
@@ -28,7 +34,7 @@
 
   <div id="screenPad" class="screen pad" hidden>
     <header class="top">
-      <span class="me"><span class="dot"></span><b id="myName">Yo</b></span>
+      <button id="nameBtn" class="me" title="Cambiar nombre"><span class="dot"></span><b id="myName">Yo</b><span class="edit">✎</span></button>
       <span class="score">⭐ <b id="myScore">0</b></span>
     </header>
 
@@ -48,6 +54,7 @@
         </div>
       </div>
       <p id="tiltHint" class="tilt-hint">Inclina el celular ↔</p>
+      <button id="permBtn" class="perm" hidden>📱 Toca aquí para activar el movimiento</button>
     </div>
 
     <button id="dropBtn" class="drop">¡ATRAPAR!</button>
@@ -60,7 +67,6 @@
     <div class="tools">
       <button id="sensorBtn">📱 Sensor: sí</button>
       <button id="calBtn">🎯 Centrar</button>
-      <button id="startBtn">▶ Empezar</button>
     </div>
 
     <div id="toast" class="toast"></div>

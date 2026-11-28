@@ -253,9 +253,43 @@ input:focus { border-color: #ff9cc9; }
 
 .arrow.on { transform: translateY(4px); box-shadow: 0 1px 0 #e6c8de; background: #fff3f9; }
 
+.loading {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+
+.loading[hidden] { display: none; }
+
+.me {
+  background: none;
+  padding: 0;
+  font-size: 20px;
+}
+
+.edit {
+  color: var(--soft);
+  font-size: 16px;
+}
+
+.perm {
+  margin-top: 8px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fff;
+  border: 3px dashed var(--me);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.perm[hidden] { display: none; }
+
 .tools {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Garra Kawaii</title>
+  <title>Garra de Premios</title>
   <meta name="description" content="Máquina de garra multijugador: usa tu celular como control escaneando un QR.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧸</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,7 +12,57 @@
   <link rel="stylesheet" href="css/host.css">
 </head>
 <body>
-  <main class="layout">
+  <main id="menu" class="menu">
+    <header class="menu-head">
+      <h1>Garra <span>de Premios</span></h1>
+      <p>Elige la temática, conecta los celulares y ¡a jugar!</p>
+    </header>
+
+    <div class="menu-body">
+      <section class="menu-main">
+        <h2><span class="step">1</span> Temática</h2>
+        <div id="themeGrid" class="theme-grid"></div>
+
+        <div id="customBox" class="card custom hidden">
+          <div class="custom-head">
+            <div>
+              <h3>Tus imágenes</h3>
+              <p>Sube logos o dibujos (PNG o JPG, mejor con fondo transparente). Cada uno será un premio.</p>
+            </div>
+            <label class="btn upload">➕ Subir
+              <input id="customInput" type="file" accept="image/*" multiple hidden>
+            </label>
+          </div>
+          <div id="customList" class="custom-list"></div>
+        </div>
+
+        <h2><span class="step">2</span> Duración</h2>
+        <div id="durations" class="durations">
+          <button data-sec="60">1 min</button>
+          <button data-sec="90">1:30</button>
+          <button data-sec="120">2 min</button>
+          <button data-sec="180">3 min</button>
+        </div>
+
+        <button id="startBtn" class="btn primary huge">▶ Empezar partida</button>
+        <p id="startHint" class="start-hint"></p>
+      </section>
+
+      <aside class="card menu-side">
+        <h2>📱 Únete con tu celular</h2>
+        <a class="qr-link joinLink" target="_blank" rel="noopener" title="Abrir el control en otra pestaña">
+          <div class="qr qr-big" data-qr></div>
+        </a>
+        <p class="code">Sala <b class="roomCode">····</b></p>
+        <p class="status netStatus">Cargando…</p>
+        <h3>Jugadores <span class="pill playerCount">0</span></h3>
+        <ul id="menuPlayers" class="chips"></ul>
+        <p class="empty noPlayers">Escanea el QR para entrar</p>
+      </aside>
+    </div>
+  </main>
+
+  <main id="play" class="play hidden">
     <section class="stage">
       <canvas id="game"></canvas>
       <div id="countdown" class="countdown hidden"></div>
@@ -20,52 +70,29 @@
         <div class="results-card">
           <h2 id="resultsTitle">¡Fin!</h2>
           <ol id="resultsList" class="results-list"></ol>
-          <button id="resultsBtn" class="btn primary">Seguir jugando</button>
+          <div class="results-actions">
+            <button id="againBtn" class="btn primary">🔁 Jugar otra vez</button>
+            <button id="toMenuBtn" class="btn">🎨 Cambiar temática</button>
+          </div>
         </div>
       </div>
     </section>
 
     <aside class="panel">
-      <h1>Garra <span>Kawaii</span></h1>
-
+      <button id="exitBtn" class="exit" title="Volver al menú (Esc)">✕</button>
       <div class="card join">
-        <a id="joinLink" class="qr-link" target="_blank" rel="noopener" title="Abrir el control en otra pestaña">
-          <div id="qr" class="qr"></div>
+        <a class="qr-link joinLink" target="_blank" rel="noopener" title="Abrir el control en otra pestaña">
+          <div class="qr" data-qr></div>
         </a>
         <div class="join-text">
-          <p class="lead">📱 Escanea con tu celular para ser una garra</p>
-          <p class="code">Sala <b id="roomCode">····</b></p>
-          <p id="netStatus" class="status">Cargando…</p>
+          <p class="lead">Escanea para jugar</p>
+          <p class="code">Sala <b class="roomCode">····</b></p>
         </div>
       </div>
-
-      <div class="card">
-        <h2>Jugadores <span id="playerCount" class="pill">0</span></h2>
+      <div class="card ranking">
+        <h2>🏆 Ranking</h2>
         <ol id="players" class="players"></ol>
-        <p id="noPlayers" class="empty">Nadie aún… ¡escanea el QR!</p>
-      </div>
-
-      <div class="card">
-        <h2>Premios</h2>
-        <div id="themes" class="themes"></div>
-      </div>
-
-      <div class="card controls">
-        <label class="duration">Duración
-          <select id="duration">
-            <option value="60">1 min</option>
-            <option value="90" selected>1:30</option>
-            <option value="120">2 min</option>
-            <option value="180">3 min</option>
-          </select>
-        </label>
-        <button id="startBtn" class="btn primary">▶ Empezar partida</button>
-        <div class="row">
-          <button id="kbBtn" class="btn">⌨️ Jugar con teclado</button>
-          <button id="muteBtn" class="btn icon" title="Sonido">🔊</button>
-          <button id="fsBtn" class="btn icon" title="Pantalla completa">⛶</button>
-        </div>
-        <p class="hint">Teclado: ← → mover · Espacio soltar · Enter empezar</p>
+        <p class="empty noPlayers">Nadie aún… ¡escanea el QR!</p>
       </div>
     </aside>
   </main>

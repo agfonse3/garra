@@ -1,18 +1,21 @@
 import { Game } from './game.js';
-import { THEME_LIST } from './prizes.js';
+import { THEMES, themeById } from './themes.js';
+import { makePrize, drawPrize } from './prizes.js';
 import { Sfx } from './sfx.js';
 
 const PEER_PREFIX = 'garrakawaii-';
 const MAX_PLAYERS = 8;
+const MAX_IMAGES = 12;
 const COLORS = ['#ff5fa2', '#4fb3ff', '#ffb627', '#3fcf7a', '#a77bff', '#ff7f50', '#22c7c7', '#f06ad6'];
-const KB_ID = 'teclado';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const $ = (id) => document.getElementById(id);
+const $$ = (sel) => document.querySelectorAll(sel);
 
 const game = new Game($('game'));
 const players = new Map();
-const round = { state: 'lobby', time: 0, lastSecond: -1, duration: 90 };
-const keys = new Set();
+const round = { state: 'menu', time: 0, lastSecond: -1, duration: 90 };
+const settings = { theme: 'kawaii', duration: 90 };
+let customImages = [];
 let peer = null;
 let roomCode = '';
 
@@ -20,6 +23,23 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 const fmt = (s) => {
   s = Math.max(0, Math.ceil(s));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+const store = {
+  get(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+      return true;
+    } catch {
+      return false;
+    }
+  },
 };
 
 function makeCode() {
@@ -29,9 +49,10 @@ function makeCode() {
 }
 
 function setStatus(text, kind = '') {
-  const el = $('netStatus');
-  el.textContent = text;
-  el.className = 'status ' + kind;
+  for (const el of $$('.netStatus')) {
+    el.textContent = text;
+    el.className = 'status netStatus ' + kind;
+  }
 }
 
 function freeColor() {
@@ -55,15 +76,12 @@ function ranking() {
   return [...players.values()].sort((a, b) => b.score - a.score);
 }
 
-function addPlayer(token, name, kind, conn) {
-  const p = {
-    token, name, kind, conn,
-    color: freeColor(),
-    score: 0,
-    connected: true,
-    lastSeen: performance.now(),
-    dropTimer: null,
-  };
+function cleanName(n) {
+  return String(n || '').replace(/[<>]/g, '').trim().slice(0, 12);
+}
+
+function addPlayer(token, name, conn) {
+  const p = { token, name, conn, color: freeColor(), score: 0, connected: true, lastSeen: performance.now(), dropTimer: null };
   players.set(token, p);
   game.addClaw(token, name, p.color);
   Sfx.join();
@@ -92,7 +110,7 @@ function markOffline(p) {
 }
 
 function stateMsg(p) {
-  const msg = { t: 'state', state: round.state, time: Math.max(0, Math.ceil(round.time)) };
+  const msg = { t: 'state', state: round.state, time: Math.max(0, Math.ceil(round.time)), theme: themeById(settings.theme).name };
   if (round.state === 'results') {
     msg.place = ranking().indexOf(p) + 1;
     msg.total = players.size;
@@ -103,7 +121,7 @@ function stateMsg(p) {
 
 function hello(conn, msg) {
   const token = String(msg.token || conn.peer).slice(0, 48);
-  const name = String(msg.name || '').replace(/[<>]/g, '').trim().slice(0, 12) || 'Jugador';
+  const name = cleanName(msg.name) || 'Jugador';
   let p = players.get(token);
   if (p) {
     if (p.conn && p.conn !== conn) {
@@ -126,7 +144,7 @@ function hello(conn, msg) {
       setTimeout(() => conn.close(), 500);
       return;
     }
-    p = addPlayer(token, name, 'remote', conn);
+    p = addPlayer(token, name, conn);
   }
   p.lastSeen = performance.now();
   conn.player = p;
@@ -145,7 +163,14 @@ function setupConn(conn) {
     p.lastSeen = performance.now();
     if (msg.t === 'tilt') game.setInput(p.token, Number(msg.v) || 0);
     else if (msg.t === 'drop') tryDrop(p);
-    else if (msg.t === 'start') startRound();
+    else if (msg.t === 'rename') {
+      const name = cleanName(msg.name);
+      if (!name) return;
+      p.name = name;
+      game.setClawInfo(p.token, { name });
+      send(p, { t: 'welcome', name: p.name, color: p.color, score: p.score });
+      renderPlayers();
+    }
   });
   const closed = () => {
     const p = conn.player;
@@ -156,7 +181,7 @@ function setupConn(conn) {
 }
 
 function tryDrop(p) {
-  if (round.state === 'countdown' || round.state === 'results') return;
+  if (round.state !== 'playing') return;
   if (game.drop(p.token)) Sfx.drop();
 }
 
@@ -178,7 +203,7 @@ game.on('slip', (c) => {
 game.on('win', ({ ownerId, prize }) => {
   Sfx.win();
   const p = players.get(ownerId);
-  if (!p || (round.state !== 'lobby' && round.state !== 'playing')) return;
+  if (!p || round.state !== 'playing') return;
   p.score += prize.points;
   send(p, { t: 'fx', kind: 'win', points: prize.points });
   send(p, { t: 'score', score: p.score });
@@ -189,35 +214,62 @@ game.on('clawState', (c) => {
   if (p) send(p, { t: 'claw', busy: c.state !== 'idle' });
 });
 
-function startRound() {
-  if (round.state === 'countdown' || round.state === 'playing') return;
-  if (!players.size) {
-    setStatus('Primero conecta al menos un jugador 🙂', 'warn');
+function customImageElements() {
+  return customImages.map((url) => {
+    const img = new Image();
+    img.src = url;
+    return img;
+  });
+}
+
+function canStart() {
+  const theme = themeById(settings.theme);
+  if (theme.custom && !customImages.length) return 'Sube al menos una imagen para la temática "Tu marca".';
+  return '';
+}
+
+function startGame() {
+  const problem = canStart();
+  if (problem) {
+    $('startHint').textContent = problem;
     return;
   }
   Sfx.unlock();
+  const theme = themeById(settings.theme);
+  game.setTheme(theme, theme.custom ? customImageElements() : []);
+  showScreen('play');
+  startRound();
+}
+
+function startRound() {
   hideResults();
   for (const p of players.values()) {
     p.score = 0;
     send(p, { t: 'score', score: 0 });
   }
-  round.duration = Number($('duration').value) || 90;
+  round.duration = settings.duration;
   game.fill();
   setState('countdown', 3);
+}
+
+function backToMenu() {
+  hideResults();
+  hideCountdown();
+  setState('menu', 0);
+  showScreen('menu');
 }
 
 function setState(state, time) {
   round.state = state;
   round.time = time;
   round.lastSecond = -1;
-  game.locked = state === 'countdown' || state === 'results';
+  game.locked = state !== 'playing';
   broadcast(stateMsg);
   renderPlayers();
-  updateControls();
 }
 
 function tickRound(dt) {
-  if (round.state === 'lobby') return;
+  if (round.state !== 'countdown' && round.state !== 'playing') return;
   round.time -= dt;
   const sec = Math.ceil(round.time);
   if (sec !== round.lastSecond && round.time > 0) {
@@ -225,11 +277,10 @@ function tickRound(dt) {
     if (round.state === 'countdown') {
       showCountdown(String(sec));
       Sfx.tick();
-      broadcast(stateMsg);
-    } else if (round.state === 'playing') {
-      if (sec <= 5) Sfx.tick();
-      broadcast(stateMsg);
+    } else if (sec <= 5) {
+      Sfx.tick();
     }
+    broadcast(stateMsg);
   }
   if (round.time > 0) return;
   if (round.state === 'countdown') {
@@ -237,13 +288,10 @@ function tickRound(dt) {
     showCountdown('¡YA!');
     setTimeout(hideCountdown, 700);
     setState('playing', round.duration);
-  } else if (round.state === 'playing') {
-    setState('results', 12);
+  } else {
+    setState('results', 0);
     showResults();
     Sfx.fanfare();
-  } else if (round.state === 'results') {
-    hideResults();
-    setState('lobby', 0);
   }
 }
 
@@ -251,7 +299,7 @@ function hudText() {
   if (round.state === 'playing') return `⏱ ${fmt(round.time)}`;
   if (round.state === 'countdown') return '¡Prepárate!';
   if (round.state === 'results') return '¡Fin de la partida!';
-  return '✿ GARRA KAWAII ✿';
+  return '';
 }
 
 function showCountdown(text) {
@@ -282,31 +330,113 @@ function hideResults() {
   $('results').classList.add('hidden');
 }
 
-function renderPlayers() {
-  const list = ranking();
-  $('playerCount').textContent = list.length;
-  $('noPlayers').hidden = list.length > 0;
-  $('players').innerHTML = list
-    .map((p, i) => {
-      const crown = i === 0 && p.score > 0 ? '👑 ' : '';
-      const dev = p.kind === 'local' ? '⌨️' : p.connected ? '📱' : '💤';
-      return `<li class="${p.connected ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span><span class="pname">${crown}${esc(p.name)}</span><span class="dev">${dev}</span><b>${p.score}</b></li>`;
-    })
-    .join('');
-  $('kbBtn').textContent = players.has(KB_ID) ? '⌨️ Quitar teclado' : '⌨️ Jugar con teclado';
+function showScreen(name) {
+  $('menu').classList.toggle('hidden', name !== 'menu');
+  $('play').classList.toggle('hidden', name !== 'play');
+  if (name === 'play') requestAnimationFrame(() => game.resize());
 }
 
-function updateControls() {
-  const busy = round.state === 'countdown' || round.state === 'playing';
-  $('startBtn').disabled = busy;
-  $('startBtn').textContent = round.state === 'playing' ? '⏱ En juego…' : '▶ Empezar partida';
-  for (const b of document.querySelectorAll('.theme')) b.disabled = busy;
+function renderPlayers() {
+  const list = ranking();
+  for (const el of $$('.playerCount')) el.textContent = list.length;
+  for (const el of $$('.noPlayers')) el.hidden = list.length > 0;
+  $('players').innerHTML = list
+    .map((p, i) => `<li class="${p.connected ? '' : 'off'}" style="--c:${p.color}"><span class="pos">${i + 1}</span><span class="pname">${i === 0 && p.score > 0 ? '👑 ' : ''}${esc(p.name)}</span><b>${p.score}</b></li>`)
+    .join('');
+  $('menuPlayers').innerHTML = list
+    .map((p) => `<li class="${p.connected ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`)
+    .join('');
+}
+
+function drawPreview(canvas, theme) {
+  const ctx = canvas.getContext('2d');
+  const W = 240;
+  const H = 120;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, theme.pal.bg[0]);
+  g.addColorStop(1, theme.pal.bg[1]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = theme.pal.marquee;
+  ctx.fillRect(0, 0, W, 10);
+  ctx.fillStyle = theme.pal.floor;
+  ctx.fillRect(0, H - 14, W, 14);
+  const imgs = theme.custom ? customImageElements() : [];
+  if (theme.custom && !imgs.length) {
+    ctx.fillStyle = theme.pal.dark;
+    ctx.font = '600 15px Fredoka, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('➕ sube tus logos', W / 2, H / 2 + 5);
+    return;
+  }
+  const spots = [[50, 80, 26], [120, 72, 32], [190, 80, 26]];
+  spots.forEach(([x, y, r], i) => {
+    const kind = theme.kinds[(i * 2 + (theme.kinds.length > 6 ? i * 11 : 0)) % theme.kinds.length];
+    const p = makePrize({ kinds: [kind] }, 0, imgs.length ? [imgs[i % imgs.length]] : []);
+    Object.assign(p, { x, y, r, angle: 0, golden: false, rare: i === 1, blink: 1 });
+    if (p.img && !p.img.complete) p.img.onload = () => drawPreview(canvas, theme);
+    drawPrize(ctx, p, 0);
+  });
 }
 
 function renderThemes() {
-  $('themes').innerHTML = THEME_LIST.map(
-    (t) => `<button class="theme${t.id === game.theme ? ' active' : ''}" data-id="${t.id}"><span>${t.emoji}</span>${t.label}</button>`
-  ).join('');
+  const grid = $('themeGrid');
+  grid.innerHTML = '';
+  for (const theme of THEMES) {
+    const b = document.createElement('button');
+    b.className = 'theme-card' + (theme.id === settings.theme ? ' active' : '');
+    b.dataset.id = theme.id;
+    b.innerHTML = `<canvas></canvas><div class="theme-info"><b>${theme.emoji} ${esc(theme.name)}</b><small>${esc(theme.desc)}</small></div>`;
+    grid.appendChild(b);
+    drawPreview(b.querySelector('canvas'), theme);
+  }
+  $('customBox').classList.toggle('hidden', !themeById(settings.theme).custom);
+  $('startHint').textContent = '';
+}
+
+function renderDurations() {
+  for (const b of $$('#durations button')) b.classList.toggle('active', Number(b.dataset.sec) === settings.duration);
+}
+
+function renderCustom() {
+  $('customList').innerHTML = customImages
+    .map((url, i) => `<div class="custom-item"><img src="${url}" alt=""><button data-i="${i}" title="Quitar">✕</button></div>`)
+    .join('');
+  const card = document.querySelector('.theme-card[data-id="custom"] canvas');
+  if (card) drawPreview(card, themeById('custom'));
+}
+
+function saveCustom() {
+  if (!store.set('garra-custom', JSON.stringify(customImages))) {
+    $('startHint').textContent = 'Las imágenes no caben en la memoria del navegador; se usarán solo en esta sesión.';
+  }
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const S = 160;
+        const c = document.createElement('canvas');
+        c.width = c.height = S;
+        const k = Math.min(S / img.width, S / img.height);
+        const w = img.width * k;
+        const h = img.height * k;
+        c.getContext('2d').drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 function showJoin() {
@@ -314,17 +444,19 @@ function showJoin() {
   url.search = '';
   url.hash = '';
   url.searchParams.set('sala', roomCode);
-  $('qr').innerHTML = '';
-  new QRCode($('qr'), {
-    text: url.href,
-    width: 168,
-    height: 168,
-    colorDark: '#4a2a6a',
-    colorLight: '#ffffff',
-    correctLevel: QRCode.CorrectLevel.M,
-  });
-  $('joinLink').href = url.href;
-  $('roomCode').textContent = roomCode;
+  for (const el of $$('[data-qr]')) {
+    el.innerHTML = '';
+    new QRCode(el, {
+      text: url.href,
+      width: 200,
+      height: 200,
+      colorDark: '#4a2a6a',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+  }
+  for (const a of $$('.joinLink')) a.href = url.href;
+  for (const el of $$('.roomCode')) el.textContent = roomCode;
 }
 
 function openPeer(code) {
@@ -332,7 +464,7 @@ function openPeer(code) {
   try {
     sessionStorage.setItem('garra-room', code);
   } catch {}
-  $('roomCode').textContent = code;
+  for (const el of $$('.roomCode')) el.textContent = code;
   setStatus('Creando sala…');
   peer = new Peer(PEER_PREFIX + code.toLowerCase(), { debug: 1 });
   peer.on('open', () => {
@@ -343,7 +475,7 @@ function openPeer(code) {
     } else if (!window.isSecureContext) {
       setStatus('Sala lista ✓ · Sin https el sensor del celular no funciona (usa las flechas).', 'warn');
     } else {
-      setStatus('Sala lista ✓ ¡Escanea y juega!', 'ok');
+      setStatus('Sala lista ✓', 'ok');
     }
   });
   peer.on('connection', setupConn);
@@ -382,7 +514,7 @@ function startNetwork() {
 setInterval(() => {
   const now = performance.now();
   for (const p of players.values()) {
-    if (p.kind !== 'remote' || !p.connected || now - p.lastSeen < 8000) continue;
+    if (!p.connected || now - p.lastSeen < 8000) continue;
     const c = p.conn;
     markOffline(p);
     try {
@@ -391,72 +523,97 @@ setInterval(() => {
   }
 }, 1000);
 
-window.addEventListener('keydown', (e) => {
-  if (e.target.closest && e.target.closest('input, select, textarea')) return;
-  Sfx.unlock();
-  keys.add(e.code);
-  if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
-  if (e.repeat) return;
-  if (e.code === 'Space' || e.code === 'ArrowDown' || e.code === 'KeyS') {
-    const p = players.get(KB_ID);
-    if (p) tryDrop(p);
-  }
-  if (e.code === 'Enter') startRound();
-});
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
 window.addEventListener('pointerdown', () => Sfx.unlock());
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('play').classList.contains('hidden')) backToMenu();
+});
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b) b.blur();
 });
 
-$('themes').addEventListener('click', (e) => {
-  const b = e.target.closest('.theme');
-  if (!b || b.disabled) return;
-  game.setTheme(b.dataset.id);
-  renderThemes();
-  updateControls();
-});
-$('startBtn').addEventListener('click', startRound);
-$('resultsBtn').addEventListener('click', () => {
-  if (round.state === 'results') {
-    hideResults();
-    setState('lobby', 0);
-  }
-});
-$('kbBtn').addEventListener('click', () => {
-  if (players.has(KB_ID)) removePlayer(KB_ID);
-  else addPlayer(KB_ID, 'Teclado', 'local', null);
-});
-$('muteBtn').addEventListener('click', () => {
-  Sfx.muted = !Sfx.muted;
-  $('muteBtn').textContent = Sfx.muted ? '🔇' : '🔊';
-});
-$('fsBtn').addEventListener('click', () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen?.().catch(() => {});
+$('themeGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('.theme-card');
+  if (!b) return;
+  settings.theme = b.dataset.id;
+  store.set('garra-theme', settings.theme);
+  for (const card of $$('.theme-card')) card.classList.toggle('active', card === b);
+  $('customBox').classList.toggle('hidden', !themeById(settings.theme).custom);
+  $('startHint').textContent = '';
 });
 
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
-  last = now;
-  const kb = players.get(KB_ID);
-  if (kb) {
-    const right = keys.has('ArrowRight') || keys.has('KeyD');
-    const left = keys.has('ArrowLeft') || keys.has('KeyA');
-    game.setInput(KB_ID, (right ? 1 : 0) - (left ? 1 : 0));
+$('durations').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  settings.duration = Number(b.dataset.sec);
+  store.set('garra-duration', String(settings.duration));
+  renderDurations();
+});
+
+$('customInput').addEventListener('change', async (e) => {
+  const files = [...e.target.files].filter((f) => f.type.startsWith('image/'));
+  e.target.value = '';
+  for (const f of files) {
+    if (customImages.length >= MAX_IMAGES) {
+      $('startHint').textContent = `Máximo ${MAX_IMAGES} imágenes.`;
+      break;
+    }
+    try {
+      customImages.push(await fileToDataUrl(f));
+    } catch {}
   }
-  tickRound(dt);
-  game.hud = hudText();
-  game.update(dt);
-  game.render();
+  saveCustom();
+  renderCustom();
+});
+
+$('customList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-i]');
+  if (!b) return;
+  customImages.splice(Number(b.dataset.i), 1);
+  saveCustom();
+  renderCustom();
+});
+
+$('startBtn').addEventListener('click', startGame);
+$('againBtn').addEventListener('click', startRound);
+$('toMenuBtn').addEventListener('click', backToMenu);
+$('exitBtn').addEventListener('click', backToMenu);
+
+let last = performance.now();
+function step(now) {
+  const real = Math.min(2, Math.max(0, (now - last) / 1000));
+  const dt = Math.min(0.1, real);
+  last = now;
+  if (round.state !== 'menu') {
+    tickRound(real);
+    game.hud = hudText();
+    game.update(dt);
+    game.render();
+  }
+}
+
+function frame(now) {
+  step(now);
   requestAnimationFrame(frame);
 }
 
+setInterval(() => {
+  const now = performance.now();
+  if (now - last > 250) step(now);
+}, 50);
+
+try {
+  customImages = JSON.parse(store.get('garra-custom') || '[]').filter((u) => typeof u === 'string');
+} catch {
+  customImages = [];
+}
+settings.theme = themeById(store.get('garra-theme') || 'kawaii').id;
+settings.duration = Number(store.get('garra-duration')) || 90;
+
 renderThemes();
+renderDurations();
+renderCustom();
 renderPlayers();
-updateControls();
 startNetwork();
 requestAnimationFrame(frame);
+document.fonts && document.fonts.ready.then(renderThemes);
