@@ -1,5 +1,5 @@
 import { Game } from './game.js';
-import { THEMES, themeById } from './themes.js';
+import { THEMES, themeById, applyUi } from './themes.js';
 import { makePrize, drawPrize } from './prizes.js';
 import { Sfx } from './sfx.js';
 
@@ -148,10 +148,19 @@ function hello(conn, msg) {
   }
   p.lastSeen = performance.now();
   conn.player = p;
-  send(p, { t: 'welcome', name: p.name, color: p.color, score: p.score });
+  send(p, welcomeMsg(p));
   send(p, stateMsg(p));
   send(p, { t: 'claw', busy: game.isBusy(token) });
   renderPlayers();
+  if (round.state === 'waiting') {
+    hideWaiting();
+    setState('countdown', 5);
+  }
+}
+
+function welcomeMsg(p) {
+  const theme = themeById(settings.theme);
+  return { t: 'welcome', name: p.name, color: p.color, score: p.score, ui: theme.ui, faces: theme.faces };
 }
 
 function setupConn(conn) {
@@ -168,7 +177,7 @@ function setupConn(conn) {
       if (!name) return;
       p.name = name;
       game.setClawInfo(p.token, { name });
-      send(p, { t: 'welcome', name: p.name, color: p.color, score: p.score });
+      send(p, welcomeMsg(p));
       renderPlayers();
     }
   });
@@ -224,11 +233,11 @@ function customImageElements() {
 
 function canStart() {
   const theme = themeById(settings.theme);
-  if (theme.custom && !customImages.length) return 'Sube al menos una imagen para la temática "Tu marca".';
+  if (theme.custom && !customImages.length) return 'Sube al menos una imagen para la temática "Personalizado".';
   return '';
 }
 
-function startGame() {
+async function startGame() {
   const problem = canStart();
   if (problem) {
     $('startHint').textContent = problem;
@@ -236,7 +245,11 @@ function startGame() {
   }
   Sfx.unlock();
   const theme = themeById(settings.theme);
+  try {
+    await document.fonts.load(game.font.call({ theme }, 30));
+  } catch {}
   game.setTheme(theme, theme.custom ? customImageElements() : []);
+  for (const p of players.values()) send(p, welcomeMsg(p));
   showScreen('play');
   startRound();
 }
@@ -249,12 +262,28 @@ function startRound() {
   }
   round.duration = settings.duration;
   game.fill();
-  setState('countdown', 3);
+  const anyone = [...players.values()].some((p) => p.connected);
+  if (anyone) {
+    hideWaiting();
+    setState('countdown', 3);
+  } else {
+    showWaiting();
+    setState('waiting', 0);
+  }
+}
+
+function showWaiting() {
+  $('waiting').classList.remove('hidden');
+}
+
+function hideWaiting() {
+  $('waiting').classList.add('hidden');
 }
 
 function backToMenu() {
   hideResults();
   hideCountdown();
+  hideWaiting();
   setState('menu', 0);
   showScreen('menu');
 }
@@ -299,6 +328,7 @@ function hudText() {
   if (round.state === 'playing') return `⏱ ${fmt(round.time)}`;
   if (round.state === 'countdown') return '¡Prepárate!';
   if (round.state === 'results') return '¡Fin de la partida!';
+  if (round.state === 'waiting') return 'Esperando jugadores…';
   return '';
 }
 
@@ -343,9 +373,6 @@ function renderPlayers() {
   $('players').innerHTML = list
     .map((p, i) => `<li class="${p.connected ? '' : 'off'}" style="--c:${p.color}"><span class="pos">${i + 1}</span><span class="pname">${i === 0 && p.score > 0 ? '👑 ' : ''}${esc(p.name)}</span><b>${p.score}</b></li>`)
     .join('');
-  $('menuPlayers').innerHTML = list
-    .map((p) => `<li class="${p.connected ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</li>`)
-    .join('');
 }
 
 function drawPreview(canvas, theme) {
@@ -368,15 +395,16 @@ function drawPreview(canvas, theme) {
   const imgs = theme.custom ? customImageElements() : [];
   if (theme.custom && !imgs.length) {
     ctx.fillStyle = theme.pal.dark;
-    ctx.font = '600 15px Fredoka, sans-serif';
+    ctx.font = `600 ${Math.round(15 * theme.ui.scale)}px ${theme.ui.font}`;
     ctx.textAlign = 'center';
-    ctx.fillText('➕ sube tus logos', W / 2, H / 2 + 5);
+    ctx.fillText('+ sube tus imágenes', W / 2, H / 2 + 5);
     return;
   }
   const spots = [[50, 80, 26], [120, 72, 32], [190, 80, 26]];
+  const unique = [...new Set(theme.kinds)];
   spots.forEach(([x, y, r], i) => {
-    const kind = theme.kinds[(i * 2 + (theme.kinds.length > 6 ? i * 11 : 0)) % theme.kinds.length];
-    const p = makePrize({ kinds: [kind] }, 0, imgs.length ? [imgs[i % imgs.length]] : []);
+    const kind = unique[(i * 2 + (unique.length > 6 ? i * 11 : 0)) % unique.length];
+    const p = makePrize({ kinds: [kind], faces: theme.faces }, 0, imgs.length ? [imgs[i % imgs.length]] : []);
     Object.assign(p, { x, y, r, angle: 0, golden: false, rare: i === 1, blink: 1 });
     if (p.img && !p.img.complete) p.img.onload = () => drawPreview(canvas, theme);
     drawPrize(ctx, p, 0);
@@ -391,10 +419,19 @@ function renderThemes() {
     b.className = 'theme-card' + (theme.id === settings.theme ? ' active' : '');
     b.dataset.id = theme.id;
     b.innerHTML = `<canvas></canvas><div class="theme-info"><b>${theme.emoji} ${esc(theme.name)}</b><small>${esc(theme.desc)}</small></div>`;
+    applyUi(theme.ui, b);
     grid.appendChild(b);
     drawPreview(b.querySelector('canvas'), theme);
   }
-  $('customBox').classList.toggle('hidden', !themeById(settings.theme).custom);
+  selectTheme(settings.theme);
+}
+
+function selectTheme(id) {
+  settings.theme = themeById(id).id;
+  const theme = themeById(settings.theme);
+  applyUi(theme.ui);
+  for (const card of $$('.theme-card')) card.classList.toggle('active', card.dataset.id === settings.theme);
+  $('customBox').classList.toggle('hidden', !theme.custom);
   $('startHint').textContent = '';
 }
 
@@ -535,11 +572,8 @@ document.addEventListener('click', (e) => {
 $('themeGrid').addEventListener('click', (e) => {
   const b = e.target.closest('.theme-card');
   if (!b) return;
-  settings.theme = b.dataset.id;
+  selectTheme(b.dataset.id);
   store.set('garra-theme', settings.theme);
-  for (const card of $$('.theme-card')) card.classList.toggle('active', card === b);
-  $('customBox').classList.toggle('hidden', !themeById(settings.theme).custom);
-  $('startHint').textContent = '';
 });
 
 $('durations').addEventListener('click', (e) => {
@@ -607,7 +641,7 @@ try {
 } catch {
   customImages = [];
 }
-settings.theme = themeById(store.get('garra-theme') || 'kawaii').id;
+settings.theme = themeById(store.get('garra-theme') || THEMES[0].id).id;
 settings.duration = Number(store.get('garra-duration')) || 90;
 
 renderThemes();

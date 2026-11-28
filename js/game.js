@@ -89,6 +89,11 @@ export class Game {
     this.scale = (cw * dpr) / W;
   }
 
+  font(size) {
+    const ui = this.theme.ui;
+    return `700 ${Math.round(size * ui.scale)}px ${ui.font}`;
+  }
+
   setTheme(theme, images = []) {
     this.theme = theme;
     this.images = images;
@@ -642,7 +647,7 @@ export class Game {
       ctx.arc(x, 29, on ? 7 : 6, 0, TAU);
       ctx.fill();
     }
-    ctx.font = '700 30px Fredoka, "Trebuchet MS", sans-serif';
+    ctx.font = this.font(30);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 6;
@@ -690,7 +695,7 @@ export class Game {
       ctx.fillStyle = 'rgba(255,255,255,.28)';
       ctx.fillRect(x0, CHUTE_TOP, x1 - x0, BOTTOM - CHUTE_TOP);
       const cx = (x0 + x1) / 2;
-      ctx.font = '700 20px Fredoka, "Trebuchet MS", sans-serif';
+      ctx.font = this.font(20);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 5;
@@ -744,7 +749,7 @@ export class Game {
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '700 15px Fredoka, "Trebuchet MS", sans-serif';
+    ctx.font = this.font(15);
     const label = c.name;
     const tw = ctx.measureText(label).width + 16;
     const lx = clamp(c.x - tw / 2, SIDE + 2, W - SIDE - 2 - tw);
@@ -790,6 +795,14 @@ export class Game {
     ctx.beginPath();
     ctx.ellipse(g.hx - 8, g.hy - 9, 7, 4, -0.6, 0, TAU);
     ctx.fill();
+    if (!this.theme.faces) {
+      ctx.fillStyle = '#ffffffcc';
+      ctx.beginPath();
+      ctx.arc(g.hx, g.hy, 7, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     const blink = (t * 0.9 + c.x * 0.01) % 3.7 < 0.12;
     ctx.fillStyle = '#3b2f4a';
     ctx.strokeStyle = '#3b2f4a';
@@ -828,7 +841,7 @@ export class Game {
     for (const f of this.texts) {
       ctx.save();
       ctx.globalAlpha = clamp(1.4 - f.t / f.life, 0, 1);
-      ctx.font = `700 ${f.size}px Fredoka, "Trebuchet MS", sans-serif`;
+      ctx.font = this.font(f.size);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 6;

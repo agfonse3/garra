@@ -1,4 +1,20 @@
 const COLORS = {
+  pixcoin: ['#ffcc33'],
+  pixheart: ['#ff4d6d'],
+  pixgem: ['#3fd0ff', '#b56bff', '#3ddc84'],
+  pixpotion: ['#b56bff', '#ff4d6d', '#3ddc84'],
+  pixstar: ['#ffd23f'],
+  dog: ['#c68b59', '#f3d2a2', '#8d6e63', '#ffffff', '#e8c07d'],
+  bone: ['#fff8ec'],
+  paw: ['#ff8a3d', '#2f80ed', '#8d6e63'],
+  soccer: ['#ffffff'],
+  basket: ['#ff8c2b'],
+  tennis: ['#d7ef3a'],
+  baseball: ['#ffffff'],
+  medal: ['#ffcf3f', '#d9dde6', '#d08a4a'],
+  planet: ['#ff9f68', '#6ec6ff', '#b28dff', '#3ddc84'],
+  moon: ['#d9dde6'],
+  ufo: ['#9ad0ff', '#3ddc84', '#ff6fa8'],
   ramen: ['#ff6b6b', '#ffffff', '#5b6cff'],
   sakura: ['#ffc0d9', '#ffd6e5', '#ffb1cc'],
   kitsune: ['#ffffff'],
@@ -38,7 +54,63 @@ const COLORS = {
 
 const SMALL = new Set(['chick', 'berry', 'star', 'starball', 'sakura', 'sun', 'battery']);
 const ACCENTS = ['#6ec6ff', '#b28dff', '#ff6fa8', '#3fcf7a', '#ffb627'];
-const NO_ROTATE = new Set(['logo', 'rocket']);
+const NO_ROTATE = new Set(['logo', 'rocket', 'pixcoin', 'pixheart', 'pixgem', 'pixpotion', 'pixstar', 'medal', 'ufo']);
+
+const SPRITES = {
+  pixcoin: [
+    '..KKKK..',
+    '.KMMMMK.',
+    'KMWMMDMK',
+    'KMWMMDMK',
+    'KMWMMDMK',
+    'KMWMMDMK',
+    'KMMMMMMK',
+    '.KMMMMK.',
+    '..KKKK..',
+  ],
+  pixheart: [
+    '.KK...KK.',
+    'KMMK.KMMK',
+    'KMWMKMMMK',
+    'KMMMMMMMK',
+    '.KMMMMMK.',
+    '..KMMMK..',
+    '...KMK...',
+    '....K....',
+  ],
+  pixgem: [
+    '..KKKKK..',
+    '.KMWMMMK.',
+    'KMWMMMMMK',
+    'KMMMMMMDK',
+    '.KMMMMDK.',
+    '..KMMDK..',
+    '...KMK...',
+    '....K....',
+  ],
+  pixpotion: [
+    '...KK...',
+    '..KGGK..',
+    '..KGGK..',
+    '.KMMMMK.',
+    'KMWMMMMK',
+    'KMWMMMMK',
+    'KMMMMMDK',
+    '.KMMMDK.',
+    '..KKKK..',
+  ],
+  pixstar: [
+    '....K....',
+    '...KMK...',
+    '...KMK...',
+    'KKKMMMKKK',
+    'KMMMWMMMK',
+    '.KMMMMMK.',
+    '..KMMMK..',
+    '.KMMKMMK.',
+    '.KKK.KKK.',
+  ],
+};
 const INK = '#3b2f4a';
 const TAU = Math.PI * 2;
 
@@ -68,6 +140,8 @@ export function makePrize(theme, id, images = []) {
     color: golden ? '#ffd34d' : pick(COLORS[kind] || COLORS.ball),
     color2: pick(ACCENTS),
     img: kind === 'logo' && images.length ? pick(images) : null,
+    plain: theme.faces === false,
+    variant: (Math.random() * 3) | 0,
     golden, rare,
     points: golden ? 5 : rare ? 3 : 1,
     blink: Math.random() * 4,
@@ -139,6 +213,7 @@ function shine(ctx, r, x = -0.38, y = -0.45) {
 }
 
 function face(ctx, p, t, o = {}) {
+  if (p.plain) return;
   const r = p.r;
   const ey = (o.y ?? -0.05) * r;
   const ex = (o.ex ?? 0.34) * r;
@@ -1098,6 +1173,327 @@ Object.assign(DRAW, {
   },
 });
 
+function pixel(ctx, p) {
+  const rows = SPRITES[p.kind];
+  const cols = rows[0].length;
+  const cell = (p.r * 2 * 0.95) / Math.max(cols, rows.length);
+  const ox = (-cols * cell) / 2;
+  const oy = (-rows.length * cell) / 2;
+  const map = { K: '#1b1b2f', M: p.color, D: shade(p.color, -0.3), W: '#ffffff', G: '#cfe8ff' };
+  rows.forEach((row, y) => {
+    for (let x = 0; x < cols; x++) {
+      const ch = row[x];
+      if (ch === '.') continue;
+      ctx.fillStyle = map[ch];
+      ctx.fillRect(ox + x * cell, oy + y * cell, cell + 0.6, cell + 0.6);
+    }
+  });
+}
+
+function pentagon(ctx, cx, cy, rad, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = rot + (i * TAU) / 5;
+    const x = cx + Math.cos(a) * rad;
+    const y = cy + Math.sin(a) * rad;
+    if (i) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+
+Object.assign(DRAW, {
+  pixcoin: pixel,
+  pixheart: pixel,
+  pixgem: pixel,
+  pixpotion: pixel,
+  pixstar: pixel,
+  dog(ctx, p, t) {
+    const r = p.r;
+    const ear = p.color === '#ffffff' ? '#8d6e63' : shade(p.color, -0.3);
+    ctx.fillStyle = ear;
+    for (const s of [-1, 1]) {
+      if (p.variant === 0) ell(ctx, s * r * 0.86, -r * 0.02, r * 0.28, r * 0.56, s * 0.35);
+      else if (p.variant === 1) tri(ctx, s * r * 0.88, -r * 0.25, s * r * 0.76, -r * 1.08, s * r * 0.24, -r * 0.8);
+      else circ(ctx, s * r * 0.7, -r * 0.72, r * 0.3);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = p.color;
+    circ(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.stroke();
+    if (p.variant !== 1) {
+      ctx.fillStyle = ear;
+      ell(ctx, -r * 0.38, -r * 0.32, r * 0.3, r * 0.26, -0.3);
+      ctx.fill();
+    }
+    ctx.fillStyle = p.color === '#ffffff' ? '#fff3e0' : shade(p.color, 0.5);
+    ell(ctx, 0, r * 0.34, r * 0.44, r * 0.32);
+    ctx.fill();
+    ctx.fillStyle = '#ff7a9a';
+    ell(ctx, 0, r * 0.56, r * 0.1, r * 0.13);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ell(ctx, 0, r * 0.2, r * 0.15, r * 0.1);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.5, r * 0.05);
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.28);
+    ctx.lineTo(0, r * 0.4);
+    ctx.arc(-r * 0.1, r * 0.4, r * 0.1, 0, Math.PI * 0.8);
+    ctx.moveTo(0, r * 0.4);
+    ctx.arc(r * 0.1, r * 0.4, r * 0.1, Math.PI, Math.PI * 0.2, true);
+    ctx.stroke();
+    face(ctx, p, t, { y: -0.16, ex: 0.32, mouth: 'none', blushDy: 0.3 });
+  },
+  bone(ctx, p) {
+    const r = p.r;
+    ctx.rotate(-0.4);
+    ctx.fillStyle = p.color;
+    for (const s of [-1, 1]) {
+      for (const v of [-1, 1]) {
+        circ(ctx, s * r * 0.72, v * r * 0.24, r * 0.27);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.fillRect(-r * 0.72, -r * 0.2, r * 1.44, r * 0.4);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.5, -r * 0.2);
+    ctx.lineTo(r * 0.5, -r * 0.2);
+    ctx.moveTo(-r * 0.5, r * 0.2);
+    ctx.lineTo(r * 0.5, r * 0.2);
+    ctx.stroke();
+  },
+  paw(ctx, p) {
+    const r = p.r;
+    ctx.fillStyle = p.color;
+    ell(ctx, 0, r * 0.28, r * 0.52, r * 0.42);
+    ctx.fill();
+    ctx.stroke();
+    for (const [x, y] of [[-0.66, -0.2], [-0.26, -0.62], [0.26, -0.62], [0.66, -0.2]]) {
+      ell(ctx, x * r, y * r, r * 0.2, r * 0.26, x * 0.5);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ell(ctx, -r * 0.15, r * 0.15, r * 0.18, r * 0.1, -0.4);
+    ctx.fill();
+  },
+  soccer(ctx, p) {
+    const r = p.r;
+    ctx.fillStyle = p.color;
+    circ(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.save();
+    circ(ctx, 0, 0, r);
+    ctx.clip();
+    ctx.fillStyle = '#1b1b2f';
+    pentagon(ctx, 0, 0, r * 0.34, -Math.PI / 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1b1b2f';
+    ctx.lineWidth = Math.max(1.5, r * 0.05);
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * TAU) / 5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.34, Math.sin(a) * r * 0.34);
+      ctx.lineTo(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7);
+      ctx.stroke();
+      pentagon(ctx, Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98, r * 0.3, a + Math.PI);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#555c70';
+    circ(ctx, 0, 0, r);
+    ctx.stroke();
+    shine(ctx, r);
+  },
+  basket(ctx, p) {
+    const r = p.r;
+    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
+    g.addColorStop(0, shade(p.color, 0.35));
+    g.addColorStop(1, p.color);
+    ctx.fillStyle = g;
+    circ(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.save();
+    circ(ctx, 0, 0, r);
+    ctx.clip();
+    ctx.strokeStyle = '#3a1f0f';
+    ctx.lineWidth = Math.max(1.5, r * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(0, r);
+    ctx.moveTo(-r, 0);
+    ctx.lineTo(r, 0);
+    ctx.stroke();
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 1.25, 0, r * 0.95, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#3a1f0f';
+    circ(ctx, 0, 0, r);
+    ctx.stroke();
+  },
+  tennis(ctx, p) {
+    const r = p.r;
+    ctx.fillStyle = p.color;
+    circ(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    circ(ctx, 0, 0, r);
+    ctx.clip();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(2, r * 0.1);
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 1.2, 0, r * 0.78, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+    shine(ctx, r);
+  },
+  baseball(ctx, p) {
+    const r = p.r;
+    ctx.fillStyle = p.color;
+    circ(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.strokeStyle = '#9aa3b5';
+    ctx.stroke();
+    ctx.save();
+    circ(ctx, 0, 0, r);
+    ctx.clip();
+    ctx.strokeStyle = '#e63946';
+    ctx.lineWidth = Math.max(1.5, r * 0.05);
+    for (const s of [-1, 1]) {
+      const cx = s * r * 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, 0, r * 0.78, 0, TAU);
+      ctx.stroke();
+      for (let i = -3; i <= 3; i++) {
+        const a = (s > 0 ? Math.PI : 0) + i * 0.17;
+        const x = cx + Math.cos(a) * r * 0.78;
+        const y = Math.sin(a) * r * 0.78;
+        ctx.beginPath();
+        ctx.moveTo(x - r * 0.07, y - r * 0.04);
+        ctx.lineTo(x + r * 0.07, y + r * 0.04);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  },
+  medal(ctx, p) {
+    const r = p.r;
+    ctx.fillStyle = '#2f80ed';
+    tri(ctx, -r * 0.55, -r * 1.05, -r * 0.15, -r * 1.05, r * 0.1, -r * 0.2);
+    ctx.fill();
+    ctx.fillStyle = '#ff4d6d';
+    tri(ctx, r * 0.55, -r * 1.05, r * 0.15, -r * 1.05, -r * 0.1, -r * 0.2);
+    ctx.fill();
+    ctx.fillStyle = p.color;
+    circ(ctx, 0, r * 0.22, r * 0.68);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = shade(p.color, -0.2);
+    circ(ctx, 0, r * 0.22, r * 0.5);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(0, r * 0.22);
+    ctx.fillStyle = shade(p.color, 0.5);
+    starPath(ctx, r * 0.34, r * 0.15);
+    ctx.fill();
+    ctx.restore();
+  },
+  planet(ctx, p) {
+    const r = p.r;
+    const ring = '#ffe9a8';
+    ctx.save();
+    ctx.rotate(-0.35);
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = Math.max(3, r * 0.14);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.3, r * 0.34, 0, Math.PI, TAU);
+    ctx.stroke();
+    ctx.restore();
+    const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 0.8);
+    g.addColorStop(0, shade(p.color, 0.4));
+    g.addColorStop(1, p.color);
+    ctx.fillStyle = g;
+    circ(ctx, 0, 0, r * 0.78);
+    ctx.fill();
+    ctx.save();
+    circ(ctx, 0, 0, r * 0.78);
+    ctx.clip();
+    ctx.fillStyle = shade(p.color, -0.15);
+    ctx.fillRect(-r, -r * 0.1, r * 2, r * 0.16);
+    ctx.fillRect(-r, r * 0.3, r * 2, r * 0.1);
+    ctx.restore();
+    ctx.save();
+    ctx.rotate(-0.35);
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = Math.max(3, r * 0.14);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.3, r * 0.34, 0, 0, Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  },
+  moon(ctx, p) {
+    const r = p.r;
+    ctx.fillStyle = p.color;
+    circ(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = shade(p.color, -0.15);
+    for (const [x, y, s] of [[-0.35, -0.3, 0.22], [0.3, 0.1, 0.28], [-0.2, 0.45, 0.15], [0.45, -0.45, 0.12]]) {
+      circ(ctx, x * r, y * r, s * r);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,.12)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+    ctx.ellipse(0, 0, r * 0.45, r, 0, Math.PI / 2, -Math.PI / 2, true);
+    ctx.fill();
+  },
+  ufo(ctx, p, t) {
+    const r = p.r;
+    ctx.fillStyle = 'rgba(207,232,255,.9)';
+    ell(ctx, 0, -r * 0.2, r * 0.46, r * 0.42);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = p.color;
+    ell(ctx, 0, r * 0.15, r, r * 0.34);
+    ctx.fill();
+    ctx.stroke();
+    const cols = ['#ffd23f', '#ff4d6d', '#ffffff'];
+    for (let i = 0; i < 5; i++) {
+      const on = (Math.floor(t * 5) + i) % 3;
+      ctx.fillStyle = cols[on];
+      circ(ctx, (i - 2) * r * 0.36, r * 0.2, r * 0.08);
+      ctx.fill();
+    }
+  },
+});
+
+function badge(ctx, r) {
+  ctx.save();
+  ctx.translate(r * 0.62, -r * 0.62);
+  ctx.fillStyle = '#ff4d6d';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  circ(ctx, 0, 0, r * 0.26);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  starPath(ctx, r * 0.17, r * 0.08);
+  ctx.fill();
+  ctx.restore();
+}
+
 function bow(ctx, r) {
   ctx.save();
   ctx.translate(r * 0.55, -r * 0.8);
@@ -1129,7 +1525,7 @@ export function drawPrize(ctx, p, t) {
   ctx.lineWidth = Math.max(2, p.r * 0.08);
   ctx.strokeStyle = shade(p.golden ? '#ffb300' : p.color, -0.45);
   (DRAW[p.kind] || DRAW.ball)(ctx, p, t);
-  if (p.rare) bow(ctx, p.r);
+  if (p.rare) (p.plain ? badge : bow)(ctx, p.r);
   ctx.restore();
   if (p.golden) {
     for (let i = 0; i < 3; i++) {

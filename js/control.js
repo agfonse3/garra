@@ -59,6 +59,16 @@
     } catch {}
   }
 
+  function applyUi(ui) {
+    const vars = {
+      '--font': ui.font, '--s': ui.scale, '--page-bg': ui.bg, '--ink': ui.ink, '--soft': ui.soft, '--sub': ui.sub,
+      '--card': ui.card, '--card-border': ui.border, '--accent': ui.accent, '--accent-dark': ui.accentDark,
+      '--on-accent': ui.onAccent, '--radius': ui.radius, '--card-shadow': ui.shadow, '--h1': ui.h1, '--h1b': ui.h1b,
+      '--h1-shadow': ui.h1Shadow, '--btn': ui.btn, '--btn-shadow': ui.btnShadow,
+    };
+    for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, String(v));
+  }
+
   function showScreen(name) {
     $('screenLoading').hidden = name !== 'loading';
     $('screenJoin').hidden = name !== 'join';
@@ -154,8 +164,8 @@
       myName = randomName();
       save('garra-name', myName);
     }
-    if (needsPermission) $('permBtn').hidden = false;
-    else listenSensor();
+    listenSensor();
+    if (needsPermission && !gotSensor) $('permBtn').hidden = false;
     keepAwake();
     joined = true;
     joinedAt = performance.now();
@@ -248,6 +258,7 @@
         connecting = false;
         welcomed = true;
         myName = msg.name;
+        if (msg.ui) applyUi(msg.ui);
         document.documentElement.style.setProperty('--me', msg.color);
         $('myName').textContent = msg.name;
         setScore(msg.score, false);
@@ -308,7 +319,7 @@
   function applyState(msg) {
     const prev = gameState;
     gameState = msg.state;
-    if (msg.state === 'menu') {
+    if (msg.state === 'menu' || msg.state === 'waiting') {
       $('banner').textContent = 'Esperando partida ✿';
       overlay('⏳\nEsperando que empiece\nla partida…\n\nPuedes ir probando\nel movimiento 👇');
     } else if (msg.state === 'countdown') {

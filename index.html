@@ -5,69 +5,65 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Garra de Premios</title>
   <meta name="description" content="Máquina de garra multijugador: usa tu celular como control escaneando un QR.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧸</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕹️</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@400;600;700&family=Mochiy+Pop+One&family=Orbitron:wght@500;700;900&family=Poppins:wght@400;600;700&family=Press+Start+2P&family=Russo+One&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/host.css">
 </head>
 <body>
   <main id="menu" class="menu">
     <header class="menu-head">
       <h1>Garra <span>de Premios</span></h1>
-      <p>Elige la temática, conecta los celulares y ¡a jugar!</p>
+      <p>Elige la temática y la duración, y empieza la partida</p>
     </header>
 
-    <div class="menu-body">
-      <section class="menu-main">
-        <h2><span class="step">1</span> Temática</h2>
-        <div id="themeGrid" class="theme-grid"></div>
+    <h2><span class="step">1</span> Temática</h2>
+    <div id="themeGrid" class="theme-grid"></div>
 
-        <div id="customBox" class="card custom hidden">
-          <div class="custom-head">
-            <div>
-              <h3>Tus imágenes</h3>
-              <p>Sube logos o dibujos (PNG o JPG, mejor con fondo transparente). Cada uno será un premio.</p>
-            </div>
-            <label class="btn upload">➕ Subir
-              <input id="customInput" type="file" accept="image/*" multiple hidden>
-            </label>
-          </div>
-          <div id="customList" class="custom-list"></div>
+    <div id="customBox" class="card custom hidden">
+      <div class="custom-head">
+        <div>
+          <h3>Tus imágenes</h3>
+          <p>Sube imágenes propias (PNG o JPG, mejor con fondo transparente). Cada una será un premio.</p>
         </div>
-
-        <h2><span class="step">2</span> Duración</h2>
-        <div id="durations" class="durations">
-          <button data-sec="60">1 min</button>
-          <button data-sec="90">1:30</button>
-          <button data-sec="120">2 min</button>
-          <button data-sec="180">3 min</button>
-        </div>
-
-        <button id="startBtn" class="btn primary huge">▶ Empezar partida</button>
-        <p id="startHint" class="start-hint"></p>
-      </section>
-
-      <aside class="card menu-side">
-        <h2>📱 Únete con tu celular</h2>
-        <a class="qr-link joinLink" target="_blank" rel="noopener" title="Abrir el control en otra pestaña">
-          <div class="qr qr-big" data-qr></div>
-        </a>
-        <p class="code">Sala <b class="roomCode">····</b></p>
-        <p class="status netStatus">Cargando…</p>
-        <h3>Jugadores <span class="pill playerCount">0</span></h3>
-        <ul id="menuPlayers" class="chips"></ul>
-        <p class="empty noPlayers">Escanea el QR para entrar</p>
-      </aside>
+        <label class="btn upload">➕ Subir
+          <input id="customInput" type="file" accept="image/*" multiple hidden>
+        </label>
+      </div>
+      <div id="customList" class="custom-list"></div>
     </div>
+
+    <h2><span class="step">2</span> Duración</h2>
+    <div class="menu-foot">
+      <div id="durations" class="durations">
+        <button data-sec="60">1 min</button>
+        <button data-sec="90">1:30</button>
+        <button data-sec="120">2 min</button>
+        <button data-sec="180">3 min</button>
+      </div>
+      <button id="startBtn" class="btn primary huge">▶ Empezar partida</button>
+    </div>
+    <p id="startHint" class="start-hint"></p>
   </main>
 
   <main id="play" class="play hidden">
     <section class="stage">
       <canvas id="game"></canvas>
+      <div id="waiting" class="waiting hidden">
+        <div class="waiting-card card">
+          <h2>📱 Escanea para jugar</h2>
+          <a class="qr-link joinLink" target="_blank" rel="noopener" title="Abrir el control en otra pestaña">
+            <div class="qr qr-big" data-qr></div>
+          </a>
+          <p class="code">Sala <b class="roomCode">····</b></p>
+          <p class="waiting-text">La partida empieza cuando entre el primer jugador</p>
+          <p class="status netStatus"></p>
+        </div>
+      </div>
       <div id="countdown" class="countdown hidden"></div>
       <div id="results" class="results hidden">
-        <div class="results-card">
+        <div class="results-card card">
           <h2 id="resultsTitle">¡Fin!</h2>
           <ol id="resultsList" class="results-list"></ol>
           <div class="results-actions">
