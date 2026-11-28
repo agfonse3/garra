@@ -68,7 +68,7 @@ js/control.js  → sensor, botones y conexión del celular
 
 ### Al publicar cambios
 
-Los archivos se cargan con un número de versión (`?v=7`) para que el navegador no mezcle archivos nuevos con copias viejas guardadas en caché. Cada vez que publiques cambios, sube ese número en **todos** estos lugares (busca `?v=` en el proyecto):
+Los archivos se cargan con un número de versión (`?v=8`) para que el navegador no mezcle archivos nuevos con copias viejas guardadas en caché. Cada vez que publiques cambios, sube ese número en **todos** estos lugares (busca `?v=` en el proyecto):
 
 - `index.html` y `control.html` (hoja de estilos y script)
 - los `import` al inicio de `js/host.js` y `js/game.js`

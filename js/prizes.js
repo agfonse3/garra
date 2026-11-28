@@ -1516,16 +1516,47 @@ function bow(ctx, r) {
   ctx.restore();
 }
 
-export function drawPrize(ctx, p, t) {
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  if (!NO_ROTATE.has(p.kind)) ctx.rotate(p.angle);
+const CACHED = new Set(['logo']);
+const SPRITE_HALF = 1.65;
+
+function drawBody(ctx, p, t) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.lineWidth = Math.max(2, p.r * 0.08);
   ctx.strokeStyle = shade(p.golden ? '#ffb300' : p.color, -0.45);
   (DRAW[p.kind] || DRAW.ball)(ctx, p, t);
   if (p.rare) (p.plain ? badge : bow)(ctx, p.r);
+}
+
+function sprite(p, blink, scale) {
+  const key = blink ? '_spriteBlink' : '_sprite';
+  const cached = p[key];
+  if (cached && cached.scale === scale) return cached.canvas;
+  if (p.kind === 'logo' && !(p.img && p.img.complete && p.img.naturalWidth)) return null;
+  const half = p.r * SPRITE_HALF;
+  const px = Math.max(8, Math.ceil(half * 2 * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = px;
+  const k = px / (half * 2);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(k, 0, 0, k, px / 2, px / 2);
+  drawBody(ctx, p, (blink ? 0.05 : 1) - p.blink);
+  p[key] = { canvas, scale };
+  return canvas;
+}
+
+export function drawPrize(ctx, p, t, scale = 0) {
+  const blink = !p.plain && (t + p.blink) % 4.3 < 0.13;
+  const cached = scale && CACHED.has(p.kind) ? sprite(p, blink, scale) : null;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  if (!NO_ROTATE.has(p.kind)) ctx.rotate(p.angle);
+  if (cached) {
+    const half = p.r * SPRITE_HALF;
+    ctx.drawImage(cached, -half, -half, half * 2, half * 2);
+  } else {
+    drawBody(ctx, p, t);
+  }
   ctx.restore();
   if (p.golden) {
     for (let i = 0; i < 3; i++) {

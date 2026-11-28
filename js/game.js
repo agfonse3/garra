@@ -1,5 +1,5 @@
-import { makePrize, drawPrize, heartPath, starPath, shade } from './prizes.js?v=7';
-import { themeById } from './themes.js?v=7';
+import { makePrize, drawPrize, heartPath, starPath, shade } from './prizes.js?v=8';
+import { themeById } from './themes.js?v=8';
 
 export const W = 1000;
 export const H = 700;
@@ -81,9 +81,12 @@ export class Game {
     const s = Math.max(0.1, Math.min(box.width / W, box.height / H));
     const cw = Math.floor(W * s);
     const ch = Math.floor(H * s);
-    const dpr = window.devicePixelRatio || 1;
+    const MAX_PIXELS = 2.4e6;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cw * ch * dpr * dpr > MAX_PIXELS) dpr = Math.sqrt(MAX_PIXELS / (cw * ch));
     this.canvas.style.width = cw + 'px';
     this.canvas.style.height = ch + 'px';
+    this.canvas.style.borderRadius = Math.round(28 * s) + 'px';
     this.canvas.width = Math.round(cw * dpr);
     this.canvas.height = Math.round(ch * dpr);
     this.scale = (cw * dpr) / W;
@@ -573,23 +576,86 @@ export class Game {
     return { hx, hy, tips };
   }
 
+  makeLayer(draw) {
+    const layer = document.createElement('canvas');
+    layer.width = this.canvas.width;
+    layer.height = this.canvas.height;
+    const ctx = layer.getContext('2d');
+    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    draw(ctx);
+    return layer;
+  }
+
+  ensureLayers() {
+    const key = `${this.theme.id}:${this.canvas.width}x${this.canvas.height}`;
+    if (this.layerKey === key) return;
+    this.layerKey = key;
+    this.back = this.makeLayer((ctx) => this.drawMachine(ctx));
+    this.front = this.makeLayer((ctx) => {
+      this.drawChuteFront(ctx);
+      this.drawGlass(ctx);
+    });
+  }
+
   render() {
     const ctx = this.ctx;
     const t = this.time;
-    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    this.drawMachine(ctx, t);
-    for (const p of this.prizes) if (!p.held) drawPrize(ctx, p, t);
+    const s = this.scale;
+    this.ensureLayers();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.drawImage(this.back, 0, 0);
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    this.drawMarquee(ctx, t);
+    for (const p of this.prizes) if (!p.held) drawPrize(ctx, p, t, s);
     for (const c of this.claws.values()) this.drawClawBack(ctx, c);
     for (const c of this.claws.values()) {
-      if (c.held) drawPrize(ctx, c.held, t);
+      if (c.held) drawPrize(ctx, c.held, t, s);
       this.drawClawFront(ctx, c, t);
     }
-    this.drawChuteFront(ctx, t);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.front, 0, 0);
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    this.drawArrows(ctx, t);
     this.drawParticles(ctx);
-    this.drawGlass(ctx);
   }
 
-  drawMachine(ctx, t) {
+  drawMarquee(ctx, t) {
+    const pal = this.theme.pal;
+    for (let i = 0, x = 44; x < W - 30; x += 32, i++) {
+      if (x > W / 2 - 230 && x < W / 2 + 230) continue;
+      const on = (Math.floor(t * 4) + i) % 3 === 0;
+      ctx.fillStyle = on ? '#fff7b0' : shade(pal.marquee, 0.55);
+      ctx.beginPath();
+      ctx.arc(x, 29, on ? 7 : 6, 0, TAU);
+      ctx.fill();
+    }
+    ctx.font = this.font(30);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = pal.dark;
+    const title = this.hud || this.theme.title;
+    ctx.strokeText(title, W / 2, 30);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(title, W / 2, 30);
+  }
+
+  drawArrows(ctx, t) {
+    const bob = Math.sin(t * 4) * 5;
+    ctx.fillStyle = this.theme.pal.accent;
+    for (const cx of CHUTES) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 14, CHUTE_TOP - 34 + bob);
+      ctx.lineTo(cx + 14, CHUTE_TOP - 34 + bob);
+      ctx.lineTo(cx, CHUTE_TOP - 14 + bob);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  drawMachine(ctx) {
     const pal = this.theme.pal;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = pal.frame;
@@ -639,23 +705,6 @@ export class Game {
     ctx.fillStyle = pal.marquee;
     rr(ctx, 6, 6, W - 12, TOP_Y - 6, 22);
     ctx.fill();
-    for (let i = 0, x = 44; x < W - 30; x += 32, i++) {
-      if (x > W / 2 - 230 && x < W / 2 + 230) continue;
-      const on = (Math.floor(t * 4) + i) % 3 === 0;
-      ctx.fillStyle = on ? '#fff7b0' : shade(pal.marquee, 0.55);
-      ctx.beginPath();
-      ctx.arc(x, 29, on ? 7 : 6, 0, TAU);
-      ctx.fill();
-    }
-    ctx.font = this.font(30);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = pal.dark;
-    const title = this.hud || this.theme.title;
-    ctx.strokeText(title, W / 2, 30);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(title, W / 2, 30);
 
     ctx.fillStyle = pal.rail;
     rr(ctx, SIDE, RAIL_Y - 22, W - 2 * SIDE, 9, 4);
@@ -690,7 +739,7 @@ export class Game {
     }
   }
 
-  drawChuteFront(ctx, t) {
+  drawChuteFront(ctx) {
     for (const [x0, x1] of [[SIDE, CHUTE_W], [W - CHUTE_W, W - SIDE]]) {
       ctx.fillStyle = 'rgba(255,255,255,.28)';
       ctx.fillRect(x0, CHUTE_TOP, x1 - x0, BOTTOM - CHUTE_TOP);
@@ -703,14 +752,6 @@ export class Game {
       ctx.strokeText('PREMIO', cx, CHUTE_TOP + 34);
       ctx.fillStyle = this.theme.pal.chute;
       ctx.fillText('PREMIO', cx, CHUTE_TOP + 34);
-      const bob = Math.sin(t * 4) * 5;
-      ctx.fillStyle = this.theme.pal.accent;
-      ctx.beginPath();
-      ctx.moveTo(cx - 14, CHUTE_TOP - 34 + bob);
-      ctx.lineTo(cx + 14, CHUTE_TOP - 34 + bob);
-      ctx.lineTo(cx, CHUTE_TOP - 14 + bob);
-      ctx.closePath();
-      ctx.fill();
     }
     ctx.fillStyle = this.theme.pal.dark;
     rr(ctx, CHUTE_W - 5, CHUTE_TOP, 10, FLOOR_Y - CHUTE_TOP + 4, 5);

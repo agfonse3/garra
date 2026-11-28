@@ -1,7 +1,7 @@
-import { Game } from './game.js?v=7';
-import { THEMES, themeById, applyUi } from './themes.js?v=7';
-import { makePrize, drawPrize } from './prizes.js?v=7';
-import { Sfx } from './sfx.js?v=7';
+import { Game } from './game.js?v=8';
+import { THEMES, themeById, applyUi } from './themes.js?v=8';
+import { makePrize, drawPrize } from './prizes.js?v=8';
+import { Sfx } from './sfx.js?v=8';
 
 const PEER_PREFIX = 'garrakawaii-';
 const MAX_PLAYERS = 8;
@@ -223,10 +223,16 @@ game.on('clawState', (c) => {
   if (p) send(p, { t: 'claw', busy: c.state !== 'idle' });
 });
 
+const imageCache = new Map();
+
 function customImageElements() {
   return customImages.map((url) => {
-    const img = new Image();
-    img.src = url;
+    let img = imageCache.get(url);
+    if (!img) {
+      img = new Image();
+      img.src = url;
+      imageCache.set(url, img);
+    }
     return img;
   });
 }
@@ -406,7 +412,7 @@ function drawPreview(canvas, theme) {
     const kind = unique[(i * 2 + (unique.length > 6 ? i * 11 : 0)) % unique.length];
     const p = makePrize({ kinds: [kind], faces: theme.faces }, 0, imgs.length ? [imgs[i % imgs.length]] : []);
     Object.assign(p, { x, y, r, angle: 0, golden: false, rare: i === 1, blink: 1 });
-    if (p.img && !p.img.complete) p.img.onload = () => drawPreview(canvas, theme);
+    if (p.img && !p.img.complete) p.img.addEventListener('load', () => drawPreview(canvas, theme), { once: true });
     drawPrize(ctx, p, 0);
   });
 }
